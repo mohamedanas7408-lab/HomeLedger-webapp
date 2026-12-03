@@ -56,6 +56,24 @@ h1 { font-size: clamp(2.25rem, 4.25vw, 3.5rem); line-height: 1.04; letter-spacin
 .secondary { color: var(--accent-dark); background: #f3eefc; border-color: #e9dffb; }
 .secondary:hover { background: #eae0fa; }
 
+.header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.auth-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.auth-card {
+  width: min(100%, 424px);
+  padding: clamp(22px, 6vw, 36px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 14px 42px #3a256b1a;
+}
+.auth-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block: 28px 24px; }
+.auth-modes [aria-pressed="true"] { color: #fff; background: var(--accent); }
+.auth-card h1 { font-size: 2rem; letter-spacing: -.045em; margin-bottom: 20px; }
+#auth-form { display: grid; gap: 15px; }
+#auth-form label { display: grid; gap: 6px; font-weight: 650; }
+#auth-form input { width: 100%; min-height: 44px; padding: 8px 11px; border: 1px solid var(--border); border-radius: 10px; }
+.auth-note { margin-top: 18px; color: var(--muted); font-size: .85rem; }
+
 .summary { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
 .stat { background: linear-gradient(155deg, #fff 35%, #f8f5ff); border: 1px solid var(--border); border-radius: 18px; padding: 20px; min-width: 0; position: relative; overflow: hidden; isolation: isolate; box-shadow: 0 3px 0 #e4dcf2, 0 9px 19px #3a256b12; }
 .stat.balance { background: radial-gradient(ellipse at top right, #7454d3, transparent 65%), linear-gradient(118deg, #352072, #5732b8 88%); border-color: #694bc2; color: white; box-shadow: inset 0 1px 0 #ffffff38, 0 3px 0 #39217d, 0 10px 22px #4529a340; }

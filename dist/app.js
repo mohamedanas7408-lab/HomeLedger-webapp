@@ -10,8 +10,8 @@ const pages = {
   transactions: ['Transactions', 'Record and manage your daily household entries.'],
   reports: ['Monthly reports', 'Review your monthly balance, cash flow and expenses.'],
 };
-const key = 'homeledger-transactions-v1';
-const optionsKey = 'homeledger-options-v1';
+const key = 'homeledger-transactions-v1' + ledgerStorageSuffix;
+const optionsKey = 'homeledger-options-v1' + ledgerStorageSuffix;
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 });
 const shortDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -229,6 +229,7 @@ function renderLedger(page, rows) {
 }
 
 function render() {
+  if (!ledgerAccount) return;
   const page = pageName();
   const [title, description] = pages[page];
   $('page-title').textContent = title;
@@ -496,20 +497,30 @@ form.addEventListener('submit', event => {
     note: fields.note.value.trim(),
     created: Date.now(),
   };
+  const entryMonth = entry.date.slice(0, 7);
   try {
     commit(rows => {
-      if (!editing) return [...rows, entry];
-      if (!rows.some(row => row.id === editing)) throw new Error('Entry removed');
+      const previous = editing ? rows.find(row => row.id === editing) : undefined;
+      if (editing && !previous) throw new Error('Entry removed');
+      const alreadyCounted = previous?.type === 'income' && previous.date.slice(0, 7) === entryMonth;
+      if (entry.type === 'income' && !alreadyCounted &&
+          rows.some(row => row.type === 'income' && row.date.slice(0, 7) === entryMonth)) {
+        throw new Error('Monthly income limit');
+      }
+      if (!previous) return [...rows, entry];
       return rows.map(row => row.id === editing ? { ...entry, created: row.created } : row);
     });
   } catch (error) {
-    $('form-error').textContent = error.message === 'Entry removed'
-      ? 'This transaction was deleted in another tab.'
-      : 'The transaction could not be saved. Browser storage may be unavailable.';
+    const messages = {
+      'Entry removed': 'This transaction was deleted in another tab.',
+      'Monthly income limit': 'An income entry already exists for this month. Edit that entry to update your monthly income.',
+    };
+    $('form-error').textContent = messages[error.message] ??
+      'The transaction could not be saved. Browser storage may be unavailable.';
     $('form-error').hidden = false;
     return;
   }
-  month = entry.date.slice(0, 7);
+  month = entryMonth;
   monthInput.value = month;
   $('search').value = '';
   $('filter-type').value = '';
@@ -578,11 +589,14 @@ $('search').addEventListener('input', () => renderLedger('transactions', monthly
 $('filter-type').addEventListener('change', () => renderLedger('transactions', monthlyEntries()));
 window.addEventListener('hashchange', render);
 window.addEventListener('storage', event => {
+  if (!ledgerAccount) return;
   if (event.key !== key && event.key !== optionsKey && event.key !== null) return;
   refreshEntries();
   if ($('editor').open) updateChoices();
   render();
 });
 addButtonEvents(document);
-refreshEntries();
-render();
+if (ledgerAccount) {
+  refreshEntries();
+  render();
+}

@@ -8,6 +8,7 @@
 <title>HomeLedger | Household accounts</title>
 <link rel="stylesheet" href="styles.css">
 <script defer src="reports.js"></script>
+<script defer src="auth.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -27,7 +28,24 @@
 <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></symbol>
 <symbol id="pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10z"/><path d="M14 3v7h7a9 9 0 0 0-7-7z"/></symbol>
 </defs></svg>
-<div class="layout">
+<main id="auth-page" class="auth-page" aria-labelledby="auth-title">
+<section class="auth-card">
+<div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span>HomeLedger</div>
+<div class="auth-modes" role="group" aria-label="Account action">
+<button class="button secondary" type="button" data-auth-mode="signin" aria-pressed="true">Sign in</button>
+<button class="button secondary" type="button" data-auth-mode="signup" aria-pressed="false">Sign up</button>
+</div>
+<h1 id="auth-title">Sign in</h1>
+<form id="auth-form" method="post">
+<label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+<p id="auth-error" class="error" role="alert" hidden></p>
+<button id="auth-submit" class="button primary" type="submit">Sign in</button>
+</form>
+<p class="auth-note">Accounts and ledger data are stored in this browser.</p>
+</section>
+</main>
+<div class="layout" id="ledger-app" hidden>
 <header class="site-header"><div class="header-inner">
 <a class="brand" href="#overview"><span class="brand-mark"><svg><use href="#home"/></svg></span>HomeLedger</a>
 <nav aria-label="Main navigation">
@@ -35,7 +53,10 @@
 <a href="#transactions" data-page="transactions"><svg><use href="#ledger"/></svg><span>Transactions</span></a>
 <a href="#reports" data-page="reports"><svg><use href="#chart"/></svg><span>Monthly reports</span></a>
 </nav>
+<div class="header-actions">
 <button class="button primary add header-add"><svg aria-hidden="true"><use href="#plus"/></svg> Add transaction</button>
+<button type="button" class="button secondary" id="sign-out">Sign out</button>
+</div>
 </div></header>
 <main>
 <div class="content">
@@ -63,26 +84,26 @@
 <div class="form-grid">
 <div class="form-choice">
 <div class="form-choice-heading"><label for="type-toggle">Type</label><button type="button" class="button secondary" id="add-section" aria-label="Add transaction section">Add</button></div>
-<select id="transaction-type" name="type" hidden></select>
-<button type="button" class="choice-toggle" id="type-toggle" aria-label="Choose type" aria-controls="type-choices" aria-expanded="false"></button>
-<ul class="custom-options choice-list" id="type-choices" aria-label="Transaction types" hidden></ul>
+<select name="type" hidden></select>
+<button type="button" class="choice-toggle" id="type-toggle" aria-controls="type-choices" aria-expanded="false">Expense</button>
+<ul id="type-choices" class="custom-options choice-list" aria-label="Transaction types" hidden></ul>
 </div>
 <label>Amount (₹)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required placeholder="0.00"></label>
 <label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
 <div class="form-choice">
 <div class="form-choice-heading"><label for="category-toggle">Category</label><button type="button" class="button secondary" id="add-category" aria-label="Add category">Add</button></div>
-<select id="transaction-category" name="category" required hidden></select>
-<button type="button" class="choice-toggle" id="category-toggle" aria-label="Choose category" aria-controls="category-choices" aria-expanded="false"></button>
-<ul class="custom-options choice-list" id="category-choices" aria-label="Transaction categories" hidden></ul>
+<select name="category" hidden></select>
+<button type="button" class="choice-toggle" id="category-toggle" aria-controls="category-choices" aria-expanded="false">Groceries</button>
+<ul id="category-choices" class="custom-options choice-list" aria-label="Transaction categories" hidden></ul>
 </div>
 <fieldset class="full option-editor" id="option-editor" hidden>
 <legend id="option-title"></legend>
 <label>Name<input name="optionName" maxlength="40"></label>
 <label id="section-kind">Count as<select name="sectionKind"><option value="expense">Expense</option><option value="income">Income</option></select></label>
 <p class="error" id="option-error" role="alert" hidden></p>
+<ul id="custom-options" class="custom-options" aria-label="Saved custom options" hidden></ul>
 <button type="button" class="button secondary" id="cancel-option">Cancel</button>
 <button type="button" class="button primary" id="save-option">Save option</button>
-<ul id="custom-options" class="custom-options" aria-label="Custom options" hidden></ul>
 </fieldset>
 <label class="full">Description <input name="note" maxlength="120" placeholder="e.g. Weekly groceries"></label>
 </div>
