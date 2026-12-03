@@ -11,7 +11,9 @@ const pages = {
   reports: ['Monthly reports', 'Review your monthly balance, cash flow and expenses.'],
 };
 const key = 'homeledger-transactions-v1';
+const optionsKey = 'homeledger-options-v1';
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 });
 const shortDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const monthDate = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' });
 const $ = id => document.getElementById(id);
@@ -26,6 +28,26 @@ const fields = form.elements;
 let editing = null;
 let noticeTimer;
 let entries = [];
+
+function readOptions() {
+  return JSON.parse(localStorage.getItem(optionsKey) ?? '[]');
+}
+
+function savedOptions() {
+  try {
+    return readOptions();
+  } catch {
+    return [];
+  }
+}
+
+function sectionValue({ type, section }) {
+  return section ? type + ':' + section : type;
+}
+
+function selectedType() {
+  return fields.type.value.split(':', 1)[0];
+}
 
 function readEntries() {
   const data = JSON.parse(localStorage.getItem(key) ?? '[]');
@@ -120,8 +142,7 @@ function expenseBreakdown(rows) {
   const amounts = new Map(categories.expense.map(category => [category, 0]));
   for (const row of rows) {
     if (row.type === 'expense') {
-      const category = amounts.has(row.category) ? row.category : 'Other';
-      amounts.set(category, amounts.get(category) + row.amount);
+      amounts.set(row.category, (amounts.get(row.category) ?? 0) + row.amount);
     }
   }
   return [...amounts].filter(([, amount]) => amount > 0).sort((a, b) => b[1] - a[1]);
@@ -130,23 +151,32 @@ function expenseBreakdown(rows) {
 function renderSpending(rows) {
   const spending = expenseBreakdown(rows);
   const total = spending.reduce((sum, [, value]) => sum + value, 0);
+  const highlight = $('spending-highlight');
+  highlight.hidden = !spending.length;
   if (!spending.length) {
     $('spending').innerHTML = '<div class="donut"><div><strong>₹0</strong><small>Total expenses</small></div></div><p class="category-empty">No expenses this month</p>';
     return;
   }
+  const highest = spending[0][1];
+  const leaders = spending.filter(([, amount]) => amount === highest).map(([category]) => category);
+  highlight.textContent = 'Most spent on ' + leaders.join(', ') + ' · ' + format(highest) + ' (' +
+    percent.format(highest / total) + ' of expenses)' + (leaders.length > 1 ? ' each' : '');
 
   let cumulative = 0;
   const stops = [];
-  const items = spending.map(([category, value], index) => {
-    const color = categoryColors[index];
+  const items = spending.map(([, value], index) => {
+    const color = categoryColors[index % categoryColors.length];
     const share = value / total * 100;
     const end = index === spending.length - 1 ? 100 : cumulative + share;
     stops.push(color + ' ' + cumulative + '% ' + end + '%');
     cumulative = end;
-    return '<li><span><i style="background:' + color + '"></i>' + category + '</span><strong>' + format(value) + '</strong></li>';
+    return '<li><span><i style="background:' + color + '"></i><span></span></span><strong>' + format(value) + '</strong></li>';
   });
   const donut = '<div class="donut" style="--segments:conic-gradient(' + stops.join(',') + ')"><div><strong>' + format(total) + '</strong><small>Total expenses</small></div></div>';
   $('spending').innerHTML = donut + '<ul class="category-list">' + items.join('') + '</ul>';
+  $('spending').querySelectorAll('.category-list li > span > span').forEach((label, index) => {
+    label.textContent = spending[index][0];
+  });
 }
 
 function addButtonEvents(root) {
@@ -157,7 +187,7 @@ function renderLedger(page, rows) {
   const query = $('search').value.trim().toLowerCase();
   const filter = $('filter-type').value;
   const filtered = page === 'transactions'
-    ? rows.filter(row => (!filter || filter === row.type) && [row.note, row.category, row.date].join(' ').toLowerCase().includes(query))
+    ? rows.filter(row => (!filter || filter === row.type || filter === sectionValue(row)) && [row.note, row.category, row.section, row.date].join(' ').toLowerCase().includes(query))
     : rows;
   $('ledger-title').textContent = { overview: 'Recent transactions', transactions: 'All transactions', reports: 'Monthly transaction details' }[page];
   $('ledger-detail').textContent = monthDate.format(dateFromISO(month + '-01')) + ' · ' + filtered.length + (filtered.length === 1 ? ' entry' : ' entries');
@@ -184,6 +214,12 @@ function renderLedger(page, rows) {
     const amount = row.insertCell();
     amount.className = 'amount ' + entry.type;
     amount.textContent = (entry.type === 'income' ? '+' : '−') + format(entry.amount);
+    if (entry.section) {
+      const section = document.createElement('small');
+      section.className = 'entry-section';
+      section.textContent = entry.section;
+      amount.append(section);
+    }
     const actions = row.insertCell();
     actions.className = 'actions';
     actions.innerHTML = '<button class="icon-button" aria-label="Edit transaction" title="Edit transaction">' + icon('edit') + '</button><button class="icon-button" aria-label="Delete transaction" title="Delete transaction">' + icon('trash') + '</button>';
@@ -202,6 +238,10 @@ function render() {
     else link.removeAttribute('aria-current');
   }
   const rows = monthlyEntries();
+  const filter = $('filter-type');
+  const selectedFilter = filter.value;
+  filter.replaceChildren(new Option('All types', ''), new Option('Income', 'income'), new Option('Expenses', 'expense'), ...sectionOptions(entries));
+  filter.value = [...filter.options].some(option => option.value === selectedFilter) ? selectedFilter : '';
   renderSummary(rows);
   $('analytics').hidden = page === 'transactions';
   if (page !== 'transactions') {
@@ -211,21 +251,217 @@ function render() {
   renderLedger(page, rows);
 }
 
-function setCategories() {
-  fields.category.replaceChildren(...categories[fields.type.value].map(category => new Option(category, category)));
+function sectionOptions(historicalEntries) {
+  const sections = new Map(savedOptions().filter(option => option.section).map(option => [sectionValue(option), option.section]));
+  for (const row of historicalEntries) {
+    if (row.section) sections.set(sectionValue(row), row.section);
+  }
+  return [...sections].map(([value, name]) => new Option(name, value));
+}
+
+function setTypes(value, entry) {
+  fields.type.replaceChildren(new Option('Expense', 'expense'), new Option('Income', 'income'), ...sectionOptions(entry ? [entry] : []));
+  fields.type.value = value;
+}
+
+function categoryNames() {
+  const custom = savedOptions().filter(option => option.scope === fields.type.value).map(option => option.category);
+  return [...new Set([...categories[selectedType()], ...custom])];
+}
+
+function setCategories(value) {
+  const names = categoryNames();
+  if (value && !names.includes(value)) names.push(value);
+  fields.category.replaceChildren(...names.map(name => new Option(name, name)));
+  if (value) fields.category.value = value;
+  updateChoices();
+}
+
+function matchesSelectedOption(option, isSection) {
+  return isSection
+    ? Boolean(option.section) && sectionValue(option) === fields.type.value
+    : option.scope === fields.type.value && option.category === fields.category.value;
+}
+
+function updateChoices() {
+  const options = savedOptions();
+  renderChoices(true, options);
+  renderChoices(false, options);
+}
+
+function renderChoices(isSection, saved = savedOptions()) {
+  const kind = isSection ? 'type' : 'category';
+  const field = fields[kind];
+  const toggle = $(kind + '-toggle');
+  const list = $(kind + '-choices');
+  const selected = field.selectedOptions[0]?.text ?? '';
+  toggle.textContent = selected;
+  toggle.setAttribute('aria-label', (isSection ? 'Type' : 'Category') + ': ' + selected);
+  if (list.hidden) return;
+  list.replaceChildren(...[...field.options].map(option => {
+    const item = document.createElement('li');
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.className = 'choose-option';
+    choose.textContent = option.text;
+    if (option.value === field.value) choose.setAttribute('aria-current', 'true');
+    choose.addEventListener('click', () => {
+      field.value = option.value;
+      toggleChoices(kind, false);
+      field.dispatchEvent(new Event('change'));
+      toggle.focus();
+    });
+    item.append(choose);
+    const custom = saved.find(candidate => isSection
+      ? candidate.section && sectionValue(candidate) === option.value
+      : candidate.scope === fields.type.value && candidate.category === option.value);
+    if (custom) item.append(optionDeleteButton(option.text, () => deleteOption(isSection, custom, true)));
+    return item;
+  }));
+}
+
+function toggleChoices(kind, expanded) {
+  const list = $(kind + '-choices');
+  const toggle = $(kind + '-toggle');
+  list.hidden = !expanded;
+  toggle.setAttribute('aria-expanded', String(expanded));
+  if (!expanded) return;
+
+  list.classList.remove('opens-up');
+  list.style.removeProperty('--choice-space');
+  renderChoices(kind === 'type');
+
+  const field = toggle.closest('.form-choice').getBoundingClientRect();
+  const dialog = $('editor').getBoundingClientRect();
+  const below = dialog.bottom - field.bottom - 8;
+  const above = field.top - dialog.top - 8;
+  const opensUp = list.offsetHeight > below && above > below;
+  list.classList.toggle('opens-up', opensUp);
+  list.style.setProperty('--choice-space', Math.max(0, opensUp ? above : below) + 'px');
+}
+
+function optionDeleteButton(name, remove) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'icon-button';
+  button.innerHTML = icon('trash');
+  button.setAttribute('aria-label', 'Delete ' + name);
+  button.addEventListener('click', remove);
+  return button;
+}
+
+function deleteOption(isSection, target, fromChoices = false) {
+  const name = isSection ? target.section : target.category;
+  if (!name || !window.confirm('Delete “' + name + '” from the list? Existing transactions will keep it.')) return;
+  const matches = option => {
+    return isSection
+      ? option.section === target.section && option.type === target.type
+      : option.scope === target.scope && option.category === target.category;
+  };
+  try {
+    const options = readOptions().filter(option => !matches(option));
+    localStorage.setItem(optionsKey, JSON.stringify(options));
+  } catch {
+    $('form-error').textContent = 'This option could not be deleted. Browser storage may be unavailable.';
+    $('form-error').hidden = false;
+    return;
+  }
+  $('form-error').hidden = true;
+  const keepCategory = !matchesSelectedOption(target, isSection);
+  if (isSection) {
+    const type = keepCategory ? fields.type.value : selectedType();
+    setTypes(type, entries.find(entry => entry.id === editing && sectionValue(entry) === type));
+  }
+  setCategories(keepCategory ? fields.category.value : undefined);
+  if (fromChoices) {
+    $(isSection ? 'type-toggle' : 'category-toggle').focus();
+  } else {
+    renderCustomOptions(isSection);
+    fields.optionName.focus();
+  }
+  render();
+}
+
+function renderCustomOptions(isSection) {
+  const list = $('custom-options');
+  const options = savedOptions().filter(option => isSection ? option.section : option.scope === fields.type.value);
+  list.hidden = !options.length;
+  list.replaceChildren(...options.map(option => {
+    const name = isSection ? option.section : option.category;
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = name;
+    item.append(label, optionDeleteButton(name, () => deleteOption(isSection, option)));
+    return item;
+  }));
+}
+
+function openOptionEditor(isSection) {
+  $('option-editor').hidden = false;
+  $('section-kind').hidden = !isSection;
+  $('option-title').textContent = isSection ? 'Add section' : 'Add category';
+  $('save-option').textContent = isSection ? 'Save section' : 'Save category';
+  $('option-error').hidden = true;
+  fields.optionName.value = '';
+  fields.sectionKind.value = selectedType();
+  renderCustomOptions(isSection);
+  fields.optionName.focus();
+}
+
+function closeOptionEditor() {
+  $('option-editor').hidden = true;
+}
+
+function saveOption() {
+  const name = fields.optionName.value.trim();
+  const isSection = !$('section-kind').hidden;
+  const option = isSection
+    ? { section: name, type: fields.sectionKind.value }
+    : { category: name, scope: fields.type.value };
+  const existing = isSection ? [...fields.type.options].map(item => item.text) : categoryNames();
+  const error = $('option-error');
+  if (!name || existing.some(label => label.toLowerCase() === name.toLowerCase())) {
+    error.textContent = name ? 'This name is already in use.' : 'Enter a name.';
+    error.hidden = false;
+    fields.optionName.focus();
+    return;
+  }
+  try {
+    const options = readOptions();
+    const duplicate = options.some(saved => isSection
+      ? saved.section?.toLowerCase() === name.toLowerCase()
+      : saved.scope === option.scope && saved.category.toLowerCase() === name.toLowerCase());
+    if (duplicate) {
+      error.textContent = 'This name is already in use.';
+      error.hidden = false;
+      return;
+    }
+    localStorage.setItem(optionsKey, JSON.stringify([...options, option]));
+  } catch {
+    error.textContent = 'This option could not be saved. Browser storage may be unavailable.';
+    error.hidden = false;
+    return;
+  }
+  closeOptionEditor();
+  if (isSection) setTypes(sectionValue(option));
+  setCategories(isSection ? undefined : name);
+  $(isSection ? 'type-toggle' : 'category-toggle').focus();
+  render();
 }
 
 function openEditor(entry) {
   editing = entry?.id ?? null;
   form.reset();
+  toggleChoices('type', false);
+  toggleChoices('category', false);
+  $('option-editor').hidden = true;
   $('form-title').textContent = entry ? 'Edit transaction' : 'Add transaction';
   $('form-error').hidden = true;
-  fields.type.value = entry?.type ?? 'expense';
+  setTypes(entry ? sectionValue(entry) : 'expense', entry);
   fields.date.value = entry?.date ?? (localDate().startsWith(month) ? localDate() : month + '-01');
-  setCategories();
+  setCategories(entry?.category);
   if (entry) {
     fields.amount.value = (entry.amount / 100).toFixed(2);
-    fields.category.value = entry.category;
     fields.note.value = entry.note;
   }
   $('editor').showModal();
@@ -245,9 +481,15 @@ function deleteEntry(entry) {
 
 form.addEventListener('submit', event => {
   event.preventDefault();
+  if (!$('option-editor').hidden) {
+    saveOption();
+    return;
+  }
+  const type = selectedType();
   const entry = {
     id: editing ?? crypto.randomUUID(),
-    type: fields.type.value,
+    type,
+    section: fields.type.value.slice(type.length + 1),
     amount: Math.round(Number(fields.amount.value) * 100),
     date: fields.date.value,
     category: fields.category.value,
@@ -308,14 +550,37 @@ monthInput.addEventListener('change', () => {
   month = monthInput.value;
   render();
 });
-fields.type.addEventListener('change', setCategories);
+fields.type.addEventListener('change', () => {
+  setCategories();
+  closeOptionEditor();
+});
+fields.category.addEventListener('change', updateChoices);
+for (const kind of ['type', 'category']) {
+  $(kind + '-toggle').addEventListener('click', () => {
+    toggleChoices(kind === 'type' ? 'category' : 'type', false);
+    toggleChoices(kind, $(kind + '-choices').hidden);
+  });
+  form.addEventListener('click', event => {
+    if (!event.target.closest('.form-choice')?.contains($(kind + '-toggle'))) toggleChoices(kind, false);
+  });
+}
+$('add-section').addEventListener('click', () => openOptionEditor(true));
+$('add-category').addEventListener('click', () => openOptionEditor(false));
+$('cancel-option').addEventListener('click', closeOptionEditor);
+$('save-option').addEventListener('click', saveOption);
+fields.optionName.addEventListener('keydown', event => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  saveOption();
+});
 form.querySelectorAll('.close').forEach(button => button.addEventListener('click', () => $('editor').close()));
 $('search').addEventListener('input', () => renderLedger('transactions', monthlyEntries()));
 $('filter-type').addEventListener('change', () => renderLedger('transactions', monthlyEntries()));
 window.addEventListener('hashchange', render);
 window.addEventListener('storage', event => {
-  if (event.key !== key && event.key !== null) return;
+  if (event.key !== key && event.key !== optionsKey && event.key !== null) return;
   refreshEntries();
+  if ($('editor').open) updateChoices();
   render();
 });
 addButtonEvents(document);

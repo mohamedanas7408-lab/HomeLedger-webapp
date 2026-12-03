@@ -43,7 +43,7 @@
 <section id="summary" class="summary" aria-label="Monthly totals"></section>
 <div id="analytics" class="analytics">
 <section class="panel flow-panel"><div class="panel-head"><div><h2>Cash flow</h2><p>Income and expenses by date</p></div><div class="legend"><span><i></i> Income</span><span><i></i> Expenses</span></div></div><div id="flow"></div></section>
-<section class="panel spending-panel"><div class="panel-head"><div><h2>Spending by category</h2><p>Expense breakdown for the selected month</p></div></div><div id="spending"></div></section>
+<section class="panel spending-panel"><div class="panel-head"><div><h2>Spending by category</h2></div></div><p id="spending-highlight" hidden></p><div id="spending"></div></section>
 </div>
 <section id="ledger-panel" class="panel ledger">
 <div class="panel-head"><div><h2 id="ledger-title">Recent transactions</h2><p id="ledger-detail"></p></div><a id="view-all" class="button secondary" href="#transactions">View all</a><div id="exports" class="report-downloads" role="group" aria-label="Download monthly report" hidden>
@@ -61,10 +61,29 @@
 <form id="entry-form">
 <div class="dialog-head"><h2 id="form-title">Add transaction</h2><button type="button" class="icon-button close" aria-label="Close"><svg><use href="#close"/></svg></button></div>
 <div class="form-grid">
-<label>Type<select name="type"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+<div class="form-choice">
+<div class="form-choice-heading"><label for="type-toggle">Type</label><button type="button" class="button secondary" id="add-section" aria-label="Add transaction section">Add</button></div>
+<select id="transaction-type" name="type" hidden></select>
+<button type="button" class="choice-toggle" id="type-toggle" aria-label="Choose type" aria-controls="type-choices" aria-expanded="false"></button>
+<ul class="custom-options choice-list" id="type-choices" aria-label="Transaction types" hidden></ul>
+</div>
 <label>Amount (₹)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required placeholder="0.00"></label>
 <label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
-<label>Category<select name="category" required></select></label>
+<div class="form-choice">
+<div class="form-choice-heading"><label for="category-toggle">Category</label><button type="button" class="button secondary" id="add-category" aria-label="Add category">Add</button></div>
+<select id="transaction-category" name="category" required hidden></select>
+<button type="button" class="choice-toggle" id="category-toggle" aria-label="Choose category" aria-controls="category-choices" aria-expanded="false"></button>
+<ul class="custom-options choice-list" id="category-choices" aria-label="Transaction categories" hidden></ul>
+</div>
+<fieldset class="full option-editor" id="option-editor" hidden>
+<legend id="option-title"></legend>
+<label>Name<input name="optionName" maxlength="40"></label>
+<label id="section-kind">Count as<select name="sectionKind"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+<p class="error" id="option-error" role="alert" hidden></p>
+<button type="button" class="button secondary" id="cancel-option">Cancel</button>
+<button type="button" class="button primary" id="save-option">Save option</button>
+<ul id="custom-options" class="custom-options" aria-label="Custom options" hidden></ul>
+</fieldset>
 <label class="full">Description <input name="note" maxlength="120" placeholder="e.g. Weekly groceries"></label>
 </div>
 <p class="error" id="form-error" role="alert" hidden></p>

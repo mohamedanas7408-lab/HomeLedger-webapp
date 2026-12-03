@@ -10,7 +10,7 @@ function reportTotals(report) {
 }
 
 function reportEntry(row) {
-  return [row.date, row.type === 'income' ? 'Income' : 'Expense', row.category, row.note, row.amount / 100];
+  return [row.date, row.section || (row.type === 'income' ? 'Income' : 'Expense'), row.category, row.note, row.amount / 100];
 }
 
 function csvCell(value) {
