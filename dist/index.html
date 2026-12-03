@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f5fc">
+<meta name="description" content="Record household income and expenses and review monthly reports in rupees.">
+<title>HomeLedger | Household accounts</title>
+<link rel="stylesheet" href="styles.css">
+<script defer src="reports.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true"><defs>
+<symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="ledger" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8h7M9 12h7M9 16h5"/></symbol>
+<symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18M8 17v-5m5 5V8m5 9V5"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="wallet" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M21 10h-6v4h6"/></symbol>
+<symbol id="income" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+<symbol id="expense" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"/></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4-.7L20 7a2 2 0 0 0-3-3L5 16z"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></symbol>
+<symbol id="pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10z"/><path d="M14 3v7h7a9 9 0 0 0-7-7z"/></symbol>
+</defs></svg>
+<div class="layout">
+<header class="site-header"><div class="header-inner">
+<a class="brand" href="#overview"><span class="brand-mark"><svg><use href="#home"/></svg></span>HomeLedger</a>
+<nav aria-label="Main navigation">
+<a href="#overview" data-page="overview"><svg><use href="#grid"/></svg><span>Overview</span></a>
+<a href="#transactions" data-page="transactions"><svg><use href="#ledger"/></svg><span>Transactions</span></a>
+<a href="#reports" data-page="reports"><svg><use href="#chart"/></svg><span>Monthly reports</span></a>
+</nav>
+<button class="button primary add header-add"><svg aria-hidden="true"><use href="#plus"/></svg> Add transaction</button>
+</div></header>
+<main>
+<div class="content">
+<section class="heading"><div><h1 id="page-title">Overview</h1><p id="page-description">Track your household income and expenses.</p></div><label class="month" for="month"><svg aria-hidden="true"><use href="#calendar"/></svg><span>Report month</span><input id="month" type="month" aria-label="Report month"></label></section>
+<section id="summary" class="summary" aria-label="Monthly totals"></section>
+<div id="analytics" class="analytics">
+<section class="panel flow-panel"><div class="panel-head"><div><h2>Cash flow</h2><p>Income and expenses by date</p></div><div class="legend"><span><i></i> Income</span><span><i></i> Expenses</span></div></div><div id="flow"></div></section>
+<section class="panel spending-panel"><div class="panel-head"><div><h2>Spending by category</h2><p>Expense breakdown for the selected month</p></div></div><div id="spending"></div></section>
+</div>
+<section id="ledger-panel" class="panel ledger">
+<div class="panel-head"><div><h2 id="ledger-title">Recent transactions</h2><p id="ledger-detail"></p></div><a id="view-all" class="button secondary" href="#transactions">View all</a><div id="exports" class="report-downloads" role="group" aria-label="Download monthly report" hidden>
+<button class="button secondary" type="button" data-format="pdf" aria-label="Download PDF"><svg aria-hidden="true"><use href="#download"/></svg> PDF</button>
+<button class="button secondary" type="button" data-format="csv" aria-label="Download CSV"><svg aria-hidden="true"><use href="#download"/></svg> CSV</button>
+<button class="button secondary" type="button" data-format="xlsx" aria-label="Download Excel"><svg aria-hidden="true"><use href="#download"/></svg> Excel</button>
+</div></div>
+<div id="filters" class="filters" hidden><input type="search" id="search" placeholder="Search entries" aria-label="Search transactions"><select id="filter-type" aria-label="Transaction type"><option value="">All types</option><option value="income">Income</option><option value="expense">Expenses</option></select></div>
+<div id="records"></div>
+</section>
+</div>
+</main>
+</div>
+<dialog id="editor" aria-labelledby="form-title">
+<form id="entry-form">
+<div class="dialog-head"><h2 id="form-title">Add transaction</h2><button type="button" class="icon-button close" aria-label="Close"><svg><use href="#close"/></svg></button></div>
+<div class="form-grid">
+<label>Type<select name="type"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+<label>Amount (₹)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required placeholder="0.00"></label>
+<label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
+<label>Category<select name="category" required></select></label>
+<label class="full">Description <input name="note" maxlength="120" placeholder="e.g. Weekly groceries"></label>
+</div>
+<p class="error" id="form-error" role="alert" hidden></p>
+<div class="dialog-actions"><button type="button" class="button secondary close">Cancel</button><button class="button primary" type="submit">Save transaction</button></div>
+</form>
+</dialog>
+<p class="toast" id="notice" role="status" hidden></p>
+</body>
+</html>
