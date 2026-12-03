@@ -92,7 +92,8 @@ function renderSummary(rows) {
   ];
   $('summary').innerHTML = lines.map(([type, label, value, count]) => {
     const detail = count === null ? 'Income less expenses' : count + (count === 1 ? ' entry' : ' entries');
-    return '<article class="stat ' + type + '"><div class="stat-line">' + label + '<span class="stat-icon">' + icon(type === 'balance' ? 'wallet' : type) + '</span></div><strong>' + format(value) + '</strong><small>' + detail + '</small></article>';
+    const coin = type === 'balance' ? '<span class="balance-coin" aria-hidden="true">₹</span>' : '';
+    return '<article class="stat ' + type + '">' + coin + '<div class="stat-line">' + label + '<span class="stat-icon">' + icon(type === 'balance' ? 'wallet' : type) + '</span></div><strong>' + format(value) + '</strong><small>' + detail + '</small></article>';
   }).join('');
 }
 
