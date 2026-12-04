@@ -29,6 +29,18 @@
 <symbol id="pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10z"/><path d="M14 3v7h7a9 9 0 0 0-7-7z"/></symbol>
 </defs></svg>
 <main id="auth-page" class="auth-page" aria-labelledby="auth-title">
+<div class="auth-stage">
+<div class="auth-art" aria-hidden="true">
+<div class="auth-orbit"></div>
+<div class="auth-sculpture">
+<div class="auth-ledger">
+<svg><use href="#wallet"/></svg>
+<div class="auth-bars"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+<div class="auth-chip auth-chip-income"><svg><use href="#income"/></svg></div>
+<div class="auth-chip auth-chip-chart"><svg><use href="#pie"/></svg></div>
+</div>
+</div>
 <section class="auth-card">
 <div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span>HomeLedger</div>
 <div class="auth-modes" role="group" aria-label="Account action">
@@ -44,6 +56,7 @@
 </form>
 <p class="auth-note">Accounts and ledger data are stored in this browser.</p>
 </section>
+</div>
 </main>
 <div class="layout" id="ledger-app" hidden>
 <header class="site-header"><div class="header-inner">
