@@ -7,7 +7,7 @@ const ledgerProfiles = {
     types: { income: 'Income', expense: 'Expense' },
     categories: {
       income: ['Salary', 'Business', 'Rent received', 'Interest', 'Gifts', 'Other'],
-      expense: ['Groceries', 'Housing', 'Rent', 'Utilities', 'Electricity bill', 'EMI', 'Transport', 'Health', 'Education', 'Dining', 'Shopping', 'Other'],
+      expense: ['Groceries', 'Housing', 'Rent', 'Utilities', 'Electricity bill', 'EMI', 'Transport', 'Health', 'Education', 'Dining', 'Shopping', 'Family', 'Entertainment', 'Insurance', 'Bank charges', 'Other'],
     },
   },
   office: {
@@ -23,18 +23,19 @@ const ledgerProfiles = {
     types: { income: 'Rental Income', expense: 'Property Expense' },
     categories: {
       income: ['Monthly Rent', 'Pending Rent Received', 'Parking Rent', 'Maintenance Charges Collected', 'Other Income'],
-      expense: ['Repairs & Maintenance', 'Property Tax', 'Water & Electricity', 'Painting & Cleaning', 'Association Charges', 'Brokerage', 'Insurance', 'Other Expenses'],
+      expense: ['Repairs & Maintenance', 'Property Tax', 'Water & Electricity', 'Painting & Cleaning', 'Association Charges', 'Brokerage', 'Insurance', 'Security', 'Landscaping', 'Capital Improvements', 'Other Expenses'],
     },
   },
 };
 const pages = {
+  'property-workspace': ['Property management', 'Manage units, leases, rent bills and deposits.'],
   overview: ['Overview', 'Track your household income and expenses.'],
   transactions: ['Transactions', 'Record and manage your daily household entries.'],
   reports: ['Monthly reports', 'Review your monthly balance, cash flow and expenses.'],
   today: ["Today's spending", ''],
   maintenance: ['Maintenance Reports', 'Track repairs and follow-up for each property.'],
 };
-const ledgerNames = { home: 'Home', office: 'Office', rental: 'Property' };
+const ledgerNames = { home: 'Home', office: 'Office', rental: 'Rental Property' };
 const ledgerPreferenceKey = 'homeledger-active-ledger-v1' + ledgerStorageSuffix;
 const subcategoriesKey = 'homeledger-subcategories-v1' + ledgerStorageSuffix;
 const undoWindow = 15000;
@@ -253,7 +254,7 @@ function dateFromISO(date) {
 
 function pageName() {
   const hash = location.hash.slice(1);
-  if (hash === 'maintenance' && ledger !== 'rental') return 'overview';
+  if (['maintenance', 'property-workspace'].includes(hash) && ledger !== 'rental') return 'overview';
   return Object.hasOwn(pages, hash) ? hash : 'overview';
 }
 
@@ -439,13 +440,17 @@ function render() {
   const page = pageName();
   const todayView = page === 'today';
   const maintenanceView = page === 'maintenance';
+  const propertyView = page === 'property-workspace';
+  const propertyPanel = maintenanceView || propertyView;
   updateUndo();
   window.clearTimeout(midnightTimer);
-  $('month-field').hidden = todayView || maintenanceView;
-  $('summary').hidden = todayView || maintenanceView;
+  $('month-field').hidden = todayView || propertyPanel;
+  $('summary').hidden = todayView || propertyPanel;
   $('today-summary').hidden = !todayView;
-  $('analytics').hidden = todayView || maintenanceView || page === 'transactions';
-  $('ledger-panel').hidden = maintenanceView;
+  $('analytics').hidden = todayView || propertyPanel || page === 'transactions';
+  $('ledger-panel').hidden = propertyPanel;
+  $('property-workspace').hidden = !propertyView;
+  $('property-workspace-link').hidden = ledger !== 'rental';
   $('maintenance').hidden = !maintenanceView;
   $('maintenance-link').hidden = ledger !== 'rental';
   const [title, description] = pages[page].map(text => t(text));
@@ -455,6 +460,10 @@ function render() {
   for (const link of document.querySelectorAll('[data-page]')) {
     if (link.dataset.page === page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
+  }
+  if (propertyView) {
+    propertyWorkspace.render();
+    return;
   }
   if (maintenanceView) {
     renderMaintenance();
@@ -837,6 +846,7 @@ form.addEventListener('submit', async event => {
   const type = selectedType();
   const entry = {
     id: editing ?? crypto.randomUUID(),
+    ledgerType: ledger,
     type,
     section: fields.type.value.slice(type.length + 1),
     amount: Math.round(Number(fields.amount.value) * 100),

@@ -22,6 +22,7 @@ body {
   background: radial-gradient(ellipse 85% 440px at 70% 0, #ede5ff, transparent), var(--canvas);
 }
 [hidden], .symbols { display: none !important; }
+.signup-fields { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, a, select { cursor: pointer; }
@@ -517,3 +518,14 @@ dialog::backdrop { background: #1f153d8f; }
   .donut { width: 128px; height: 128px; }
   .donut > div { width: 103px; height: 103px; }
 }
+
+.property-workspace { padding: 18px; }
+.property-workspace section { margin-top: 24px; }
+.property-workspace h3 { margin-bottom: 10px; }
+.property-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+.property-tools label { display: grid; gap: 4px; }
+.property-tools select { border: 1px solid var(--border); border-radius: 9px; padding: 8px; min-height: 40px; max-width: min(100%, 320px); }
+.property-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 16px 0 0; }
+.property-totals div { padding: 12px; border: 1px solid var(--border); border-radius: 9px; }
+.property-totals dt, .property-muted { color: var(--muted); }
+.property-totals dd { margin: 4px 0 0; font-size: 1.1rem; font-weight: 700; }

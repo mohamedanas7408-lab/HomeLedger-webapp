@@ -1,0 +1,68 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Super Admin | HomeLedger</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/super-admin/ui.css?v=dashboard-4">
+  <script defer src="/super-admin/ui.js?v=customer-details"></script>
+</head>
+<body class="admin-shell">
+  <header class="site-header">
+    <div class="admin-header">
+      <a class="brand" href="/super-admin">
+        <span class="admin-brand-mark" aria-hidden="true">HL</span>
+        <span>HomeLedger</span>
+      </a>
+      <span class="admin-label">Super Admin</span>
+      <button class="button secondary" type="button" id="admin-sign-out">Sign out</button>
+    </div>
+  </header>
+  <div class="content admin-layout">
+    <aside class="admin-sidebar">
+      <nav class="admin-nav" aria-label="Super Admin navigation">
+        <a href="/super-admin/customers">Customers</a>
+        <a href="/super-admin/admin-access">Admin Access</a>
+        <a href="/super-admin/activity-log">Activity Log</a>
+      </nav>
+    </aside>
+    <main class="admin-main">
+      <div class="admin-page-heading">
+        <h1 id="admin-title">Customers</h1>
+      </div>
+      <section class="panel admin-panel" aria-labelledby="admin-title">
+        <form class="admin-filters" id="customer-filters" hidden>
+          <label>Search by name or email<input name="q" type="search" maxlength="254"></label>
+          <label>Account status<select name="status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="suspended">Suspended</option>
+          </select></label>
+          <button class="button secondary" type="submit">Search</button>
+        </form>
+        <p id="admin-status" class="admin-status" role="status">Loading…</p>
+        <p id="admin-error" class="error" role="alert" hidden></p>
+        <button class="button secondary" type="button" id="admin-retry" hidden>Retry</button>
+        <div id="admin-results"></div>
+      </section>
+    </main>
+  </div>
+  <dialog id="customer-details" aria-labelledby="customer-details-title">
+    <div class="dialog-head"><h2 id="customer-details-title">Customer details</h2></div>
+    <div id="customer-details-content" aria-live="polite"></div>
+    <div class="dialog-actions"><button class="button secondary" type="button" id="customer-details-close" autofocus>Close</button></div>
+  </dialog>
+  <dialog id="confirm-status" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+    <form id="confirm-form">
+      <div class="dialog-head"><h2 id="confirm-title"></h2></div>
+      <p id="confirm-description"></p>
+      <p class="error" id="confirm-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="button secondary" type="button" id="confirm-cancel" autofocus>Cancel</button>
+        <button class="button primary" type="submit" id="confirm-submit">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

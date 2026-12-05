@@ -9,12 +9,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
+<!-- auth-bootstrap -->
 <script defer src="language.js"></script>
 <script defer src="reports.js"></script>
-<script defer src="auth.js"></script>
+<script defer src="auth.js?v=17"></script>
 <script defer src="receipt.js"></script>
 <script defer src="receipt-files.js"></script>
 <script defer src="maintenance.js"></script>
+<script defer src="property-data.js"></script>
+<script defer src="property-workspace.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -52,21 +55,33 @@
 <div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span><span class="brand-name">HomeLedger</span></div>
 <button class="button secondary" type="button" data-language lang="ta">தமிழ்</button>
 </div>
-<div class="auth-modes" role="group" aria-label="Account action">
+<div class="auth-modes" role="group" aria-label="Account action" hidden>
 <button class="button secondary" type="button" data-auth-mode="signin" aria-pressed="true">Sign in</button>
 <button class="button secondary" type="button" data-auth-mode="signup" aria-pressed="false">Sign up</button>
 </div>
 <h1 id="auth-title">Sign in</h1>
-<form id="auth-form" method="post">
+<form id="auth-form" method="post" hidden>
+<fieldset id="signup-fields" class="signup-fields" disabled hidden>
+<label>Your name<input name="displayName" autocomplete="name" maxlength="120" required></label>
+<label>Workspace name<input name="workspaceName" maxlength="120" required></label>
+</fieldset>
 <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+<label id="legacy-unlock" hidden>Old browser password (if different)<input name="browserPassword" type="password" autocomplete="off" maxlength="256"></label>
 <p id="auth-error" class="error" role="alert" hidden></p>
 <button id="auth-submit" class="button primary" type="submit">Sign in</button>
 </form>
-<p class="auth-note">Accounts and ledger data are stored in this browser.</p>
+<p class="auth-note" hidden>Sign in to your HomeLedger account.</p>
+<p class="auth-note" id="other-sign-in" hidden><a href="/?super-admin=1">Super Admin sign in</a></p>
+<div id="server-required">
+  <p class="auth-note">HomeLedger sign-in needs the local Node.js server.</p>
+  <a class="button primary" href="http://127.0.0.1:8765/">Open HomeLedger server</a>
+  <p class="auth-note"><a href="http://127.0.0.1:8765/super-admin">Super Admin sign in</a></p>
+</div>
 </section>
 </div>
 </main>
+<p id="session-status" class="content error" role="status" hidden></p>
 <div class="layout" id="ledger-app" hidden>
 <header class="site-header"><div class="header-inner">
 <a class="brand" href="#overview"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span><span class="brand-name">HomeLedger</span></a>
@@ -84,8 +99,9 @@
 <main>
 <div class="content">
 <div class="ledger-toolbar">
+<button type="button" class="button secondary" id="customer-profile-open">Account profile</button>
 <label for="ledger-select"><span>Ledgers Category</span><select id="ledger-select">
-<option value="home">Home</option><option value="office">Office</option><option value="rental">Property</option>
+<option value="home">Home</option><option value="office">Office</option><option value="rental">Rental Property</option>
 </select></label>
 <div id="ledger-subcategories" class="ledger-subcategories" hidden>
 <div class="subcategory-field">
@@ -96,6 +112,7 @@
 <button class="button secondary" id="add-subcategory" type="button" aria-controls="subcategory-form" aria-expanded="false">Add subcategory</button>
 </div>
 <a class="button secondary" href="#today" data-page="today"><svg aria-hidden="true"><use href="#calendar"/></svg><span>Today's spending</span></a>
+<a class="button secondary" href="#property-workspace" data-page="property-workspace" id="property-workspace-link" hidden><svg aria-hidden="true"><use href="#home"/></svg><span>Property management</span></a>
 <a class="button secondary" href="#maintenance" data-page="maintenance" id="maintenance-link" hidden><svg aria-hidden="true"><use href="#ledger"/></svg><span>Maintenance Reports</span></a>
 </div>
 <form id="subcategory-form" class="subcategory-form" hidden>
@@ -123,6 +140,7 @@
 <div id="filters" class="filters" hidden><input type="search" id="search" placeholder="Search entries" aria-label="Search transactions"><select id="filter-type" aria-label="Transaction type"><option value="">All types</option><option value="income">Income</option><option value="expense">Expenses</option></select></div>
 <div id="records"></div>
 </section>
+<section id="property-workspace" class="panel property-workspace" aria-labelledby="page-title" hidden></section>
 <section id="maintenance" class="panel" aria-label="Maintenance Reports" hidden>
 <div class="panel-head maintenance-tools">
 <label for="maintenance-house"><span>Property</span><select id="maintenance-house"></select></label>
@@ -196,6 +214,20 @@
 </div>
 <p class="error" id="form-error" role="alert" hidden></p>
 <div class="dialog-actions"><button type="button" class="button secondary close">Cancel</button><button class="button primary" type="submit">Save transaction</button></div>
+</form>
+</dialog>
+<dialog id="customer-profile-editor" aria-labelledby="customer-profile-title">
+<form id="customer-profile-form">
+<div class="dialog-head"><h2 id="customer-profile-title">Account profile</h2></div>
+<div class="form-grid">
+  <label>Your name<input name="displayName" maxlength="120" autocomplete="name" required></label>
+  <label>Workspace name<input name="workspaceName" maxlength="120" required></label>
+</div>
+<p id="customer-profile-error" class="error" role="alert" hidden></p>
+<div class="dialog-actions">
+  <button type="button" class="button secondary" id="customer-profile-cancel">Cancel</button>
+  <button type="submit" class="button primary">Save</button>
+</div>
 </form>
 </dialog>
 <dialog id="maintenance-editor" aria-labelledby="maintenance-form-title">

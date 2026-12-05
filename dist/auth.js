@@ -2,18 +2,23 @@
 
 const ledgerAccountsKey = 'homeledger-accounts-v1';
 const ledgerSessionKey = 'homeledger-session-v1';
+const serverBootstrap = document.getElementById('server-account');
+const serverAccount = JSON.parse(serverBootstrap?.textContent ?? 'null');
+const adminSignIn = new URLSearchParams(location.search).get('super-admin') === '1';
 
 function readLedgerAccounts() {
   return JSON.parse(localStorage.getItem(ledgerAccountsKey) ?? '[]');
 }
 
-function currentLedgerAccount() {
-  try {
-    const id = sessionStorage.getItem(ledgerSessionKey);
-    return id ? readLedgerAccounts().find(account => account.id === id) : undefined;
-  } catch {
-    return undefined;
-  }
+function browserLedgerAccount(identity) {
+  const accounts = readLedgerAccounts();
+  const linkedId = localStorage.getItem('homeledger-browser-link:' + identity.id);
+  const existing = accounts.find(account => account.email === identity.email
+    && (account.id === linkedId || account.id === identity.id));
+  if (existing) return existing;
+  const account = { ...identity, usesExistingLedger: accounts.length === 0 };
+  localStorage.setItem(ledgerAccountsKey, JSON.stringify([...accounts, account]));
+  return account;
 }
 
 async function hashLedgerPassword(password, salt) {
@@ -27,7 +32,7 @@ async function hashLedgerPassword(password, salt) {
   return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-const ledgerAccount = currentLedgerAccount();
+const ledgerAccount = serverAccount ? browserLedgerAccount(serverAccount) : undefined;
 const ledgerStorageSuffix = ledgerAccount && !ledgerAccount.usesExistingLedger ? ':' + ledgerAccount.id : '';
 const authPage = document.getElementById('auth-page');
 const authForm = document.getElementById('auth-form');
@@ -36,18 +41,66 @@ const authSubmit = document.getElementById('auth-submit');
 const authError = document.getElementById('auth-error');
 const authModes = document.querySelectorAll('[data-auth-mode]');
 const authPassword = authForm.elements.password;
+const browserPassword = authForm.elements.browserPassword;
+const signupFields = document.getElementById('signup-fields');
+const ledgerApp = document.getElementById('ledger-app');
+const sessionStatus = document.getElementById('session-status');
 let signingUp = false;
 
 authPage.hidden = Boolean(ledgerAccount);
-document.getElementById('ledger-app').hidden = !ledgerAccount;
+ledgerApp.hidden = !ledgerAccount;
+if (adminSignIn) {
+  authTitle.textContent = t('Super Admin sign in');
+  document.title = t('Super Admin sign in') + ' | HomeLedger';
+  document.querySelector('.auth-modes').hidden = true;
+  document.querySelector('.auth-note').textContent = t('Use the Super Admin account created during server setup.');
+  const emailHint = new URLSearchParams(location.hash.slice(1)).get('email');
+  if (emailHint && emailHint.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailHint)) {
+    authForm.elements.email.value = emailHint;
+    authForm.elements.email.readOnly = true;
+    authPassword.focus();
+  }
+}
+
+if (serverBootstrap) {
+  document.querySelector('.auth-modes').hidden = adminSignIn;
+  document.querySelector('.auth-note').hidden = false;
+  authForm.hidden = false;
+  document.getElementById('server-required').hidden = true;
+  const otherSignIn = document.querySelector('#other-sign-in a');
+  if (adminSignIn) {
+    otherSignIn.href = '/';
+    otherSignIn.textContent = t('Customer sign in');
+  } else {
+    otherSignIn.textContent = t('Super Admin sign in');
+  }
+  otherSignIn.parentElement.hidden = false;
+}
 
 function showAuthError(message) {
   authError.textContent = t(message);
   authError.hidden = false;
 }
 
+if (new URLSearchParams(location.search).get('session') === 'ended') {
+  showAuthError('Your session ended. Sign in again to continue.');
+}
+
+function updateLegacyField() {
+  const email = authForm.elements.email.value.trim().toLowerCase();
+  let legacy = false;
+  try {
+    legacy = readLedgerAccounts().some(record => record.email === email && record.passwordHash);
+  } catch {
+    // The submit handler reports unreadable browser storage.
+  }
+  document.getElementById('legacy-unlock').hidden = adminSignIn || signingUp || !legacy;
+}
+
+authForm.elements.email.addEventListener('input', updateLegacyField);
+
 document.addEventListener('ledgerlanguagechange', () => {
-  authTitle.textContent = t(signingUp ? 'Sign up' : 'Sign in');
+  authTitle.textContent = t(adminSignIn ? 'Super Admin sign in' : signingUp ? 'Sign up' : 'Sign in');
   authSubmit.textContent = authSubmit.disabled
     ? t(signingUp ? 'Creating account…' : 'Signing in…')
     : authTitle.textContent;
@@ -61,14 +114,35 @@ for (const button of authModes) {
     authTitle.textContent = authSubmit.textContent = t(signingUp ? 'Sign up' : 'Sign in');
     authPassword.autocomplete = signingUp ? 'new-password' : 'current-password';
     authPassword.minLength = signingUp ? 8 : 0;
-    authPassword.value = '';
+    authPassword.value = browserPassword.value = '';
+    signupFields.hidden = signupFields.disabled = !signingUp;
+    updateLegacyField();
     authError.hidden = true;
   });
 }
 
+async function accountRequest(path, payload) {
+  const headers = serverAccount ? { 'X-HomeLedger-Account': encodeURIComponent(serverAccount.email) } : {};
+  const options = { headers };
+  if (payload !== undefined) {
+    options.method = 'POST';
+    headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(payload);
+  }
+  const response = await fetch('/api/' + path, options);
+  const result = await response.json().catch(() => null);
+  if (!result || typeof result !== 'object') {
+    throw new Error('HomeLedger returned an incomplete response. Reload this page from the HomeLedger server and try again.');
+  }
+  if (!response.ok) {
+    throw Object.assign(new Error(result.error || 'Could not complete the account request.'), { status: response.status });
+  }
+  return result;
+}
+
 authForm.addEventListener('submit', async event => {
   event.preventDefault();
-  if (authSubmit.disabled) return;
+  if (!serverBootstrap || authSubmit.disabled) return;
   authError.hidden = true;
   if (!window.crypto?.subtle) {
     showAuthError('Open HomeLedger on HTTPS or localhost to use accounts.');
@@ -88,40 +162,139 @@ authForm.addEventListener('submit', async event => {
   for (const button of authModes) button.disabled = true;
 
   try {
-    let account = readLedgerAccounts().find(record => record.email === email);
+    const legacy = !adminSignIn && readLedgerAccounts().find(record => record.email === email && record.passwordHash);
+    const oldPassword = signingUp ? '' : browserPassword.value;
+    const legacyMatch = legacy && await hashLedgerPassword(oldPassword || password, legacy.salt) === legacy.passwordHash;
+    if (legacy && oldPassword && !legacyMatch) throw new Error('The old browser password is incorrect.');
+    let result;
     if (signingUp) {
-      if (account) {
-        showAuthError('An account already exists for this email. Sign in to continue.');
-        return;
+      if (legacy) throw new Error('An account already exists for this email. Sign in to continue.');
+      result = await accountRequest('signup', {
+        email, password, name: authForm.elements.displayName.value, workspace: authForm.elements.workspaceName.value,
+      });
+    } else {
+      try {
+        result = await accountRequest('signin', { email, password, ...(adminSignIn && { mode: 'super-admin' }) });
+      } catch (error) {
+        if (error.status !== 401 || !legacyMatch || oldPassword) throw error;
+        result = await accountRequest('signup', { email, password });
       }
-      const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
-      const passwordHash = await hashLedgerPassword(password, salt);
-      const accounts = readLedgerAccounts();
-      if (accounts.some(record => record.email === email)) {
-        showAuthError('An account already exists for this email. Sign in to continue.');
-        return;
-      }
-      account = { id: crypto.randomUUID(), email, salt, passwordHash, usesExistingLedger: accounts.length === 0 };
-      localStorage.setItem(ledgerAccountsKey, JSON.stringify([...accounts, account]));
-    } else if (!account || await hashLedgerPassword(password, account.salt) !== account.passwordHash) {
-      showAuthError('Email or password is incorrect.');
-      return;
     }
-
-    sessionStorage.setItem(ledgerSessionKey, account.id);
-  } catch {
-    showAuthError('Could not access your account. Check that browser storage is available and try again.');
+    if (result.destination === '/app' && legacyMatch) {
+      localStorage.setItem('homeledger-browser-link:' + result.workspaceId, legacy.id);
+    } else if (result.destination === '/app' && legacy
+        && localStorage.getItem('homeledger-browser-link:' + result.workspaceId) !== legacy.id) {
+      await accountRequest('signout', {});
+      throw new Error('Enter your old browser password to keep access to your saved ledgers.');
+    }
+    location.replace(result.destination + (result.destination === '/app' ? location.hash : ''));
+  } catch (error) {
+    showAuthError(error.message || 'Could not sign in. Please try again.');
     return;
   } finally {
     authSubmit.disabled = false;
     authSubmit.textContent = t(signingUp ? 'Sign up' : 'Sign in');
     for (const button of authModes) button.disabled = false;
   }
-  window.location.reload();
 });
 
-document.getElementById('sign-out').addEventListener('click', () => {
-  sessionStorage.removeItem(ledgerSessionKey);
-  history.replaceState(null, '', location.pathname + location.search);
-  window.location.reload();
+let checkingSession = false;
+async function verifyLedgerSession() {
+  if (!serverAccount || checkingSession) return;
+  checkingSession = true;
+  try {
+    const response = await fetch('/api/session', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (response.status === 401 || response.status === 403) {
+      ledgerApp.hidden = true;
+      for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+      location.replace('/?session=ended');
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const identity = await response.json();
+    if (identity.workspaceId !== serverAccount.id || identity.role !== 'customer') {
+      ledgerApp.hidden = true;
+      for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+      location.replace('/');
+      return;
+    }
+    sessionStatus.hidden = true;
+    ledgerApp.hidden = false;
+  } catch {
+    ledgerApp.hidden = true;
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    sessionStatus.textContent = t('Cannot verify your session. Reconnecting…');
+    sessionStatus.hidden = false;
+  } finally {
+    checkingSession = false;
+  }
+}
+
+if (serverAccount) {
+  window.addEventListener('focus', verifyLedgerSession);
+  window.addEventListener('pageshow', verifyLedgerSession);
+  window.addEventListener('pagehide', () => { ledgerApp.hidden = true; });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) verifyLedgerSession();
+  });
+  window.setInterval(verifyLedgerSession, 4000);
+}
+
+document.getElementById('sign-out').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await accountRequest('signout', {});
+    sessionStorage.removeItem(ledgerSessionKey);
+    location.replace('/');
+  } catch {
+    button.disabled = false;
+    sessionStatus.textContent = t('Could not sign out. Please try again.');
+    sessionStatus.hidden = false;
+  }
 });
+
+if (serverAccount) {
+  const editor = document.getElementById('customer-profile-editor');
+  const form = document.getElementById('customer-profile-form');
+  const errorLine = document.getElementById('customer-profile-error');
+  const save = form.querySelector('[type="submit"]');
+
+  function showProfileError(error) {
+    if ([401, 403].includes(error.status)) verifyLedgerSession();
+    errorLine.textContent = t(error.message);
+    errorLine.hidden = false;
+  }
+
+  document.getElementById('customer-profile-open').addEventListener('click', async () => {
+    form.reset();
+    errorLine.hidden = true;
+    save.disabled = true;
+    editor.showModal();
+    try {
+      const profile = await accountRequest('customer-profile');
+      form.elements.displayName.value = profile.name ?? '';
+      form.elements.workspaceName.value = profile.workspace ?? '';
+      save.disabled = false;
+    } catch (error) {
+      showProfileError(error);
+    }
+  });
+  document.getElementById('customer-profile-cancel').addEventListener('click', () => editor.close());
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    errorLine.hidden = true;
+    try {
+      await accountRequest('customer-profile', {
+        name: form.elements.displayName.value, workspace: form.elements.workspaceName.value,
+      });
+      editor.close();
+    } catch (error) {
+      showProfileError(error);
+    } finally {
+      save.disabled = false;
+    }
+  });
+}
