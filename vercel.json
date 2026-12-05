@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "mkdir -p .vercel-static",
+  "buildCommand": "mkdir -p .vercel-static && echo HomeLedger > .vercel-static/homeledger-build.txt",
   "outputDirectory": ".vercel-static",
   "functions": {
     "api/homeledger.js": {
