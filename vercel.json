@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "mkdir -p .vercel-static",
+  "outputDirectory": ".vercel-static",
+  "functions": {
+    "api/homeledger.js": {
+      "includeFiles": "{admin,dist}/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/homeledger?__homeledger_path=" },
+    { "source": "/:path((?!api/homeledger$).+)", "destination": "/api/homeledger?__homeledger_path=:path" }
+  ]
+}
