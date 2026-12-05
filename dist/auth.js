@@ -47,12 +47,42 @@ const ledgerApp = document.getElementById('ledger-app');
 const sessionStatus = document.getElementById('session-status');
 let signingUp = false;
 
-authPage.hidden = Boolean(ledgerAccount);
+const openingScreen = document.getElementById('opening-screen');
+const showOpening = !ledgerAccount && !adminSignIn && !location.search;
+authPage.hidden = Boolean(ledgerAccount) || showOpening;
 ledgerApp.hidden = !ledgerAccount;
+if (!serverBootstrap) {
+  authPage.hidden = true;
+  openingScreen.hidden = false;
+  const localSignIn = 'http://127.0.0.1:8000/';
+  if (location.origin === new URL(localSignIn).origin) {
+    openingScreen.textContent = t('HomeLedger sign-in is unavailable.');
+  } else {
+    location.replace(localSignIn);
+  }
+} else if (showOpening) {
+  const revealSignIn = () => {
+    if (!authPage.hidden) return;
+    openingScreen.hidden = true;
+    authPage.classList.add('auth-page-reveal');
+    authPage.hidden = false;
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    revealSignIn();
+  } else {
+    openingScreen.classList.add('opening-screen-animated');
+    openingScreen.addEventListener('animationend', event => {
+      if (event.target === openingScreen && event.animationName === 'opening-exit') revealSignIn();
+    });
+    openingScreen.hidden = false;
+    setTimeout(revealSignIn, 1300);
+  }
+}
 if (adminSignIn) {
   authTitle.textContent = t('Super Admin sign in');
   document.title = t('Super Admin sign in') + ' | HomeLedger';
   document.querySelector('.auth-modes').hidden = true;
+  document.querySelector('#other-sign-in a').textContent = t('Customer sign in');
   document.querySelector('.auth-note').textContent = t('Use the Super Admin account created during server setup.');
   const emailHint = new URLSearchParams(location.hash.slice(1)).get('email');
   if (emailHint && emailHint.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailHint)) {
@@ -66,15 +96,16 @@ if (serverBootstrap) {
   document.querySelector('.auth-modes').hidden = adminSignIn;
   document.querySelector('.auth-note').hidden = false;
   authForm.hidden = false;
-  document.getElementById('server-required').hidden = true;
-  const otherSignIn = document.querySelector('#other-sign-in a');
-  if (adminSignIn) {
-    otherSignIn.href = '/';
-    otherSignIn.textContent = t('Customer sign in');
-  } else {
-    otherSignIn.textContent = t('Super Admin sign in');
+  document.getElementById('other-sign-in').hidden = !adminSignIn;
+  if (!adminSignIn) {
+    document.addEventListener('keydown', event => {
+      if (authPage.hidden || signingUp || event.defaultPrevented || event.repeat
+          || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey
+          || event.key.toLowerCase() !== 'a') return;
+      event.preventDefault();
+      location.assign('/?super-admin=1');
+    });
   }
-  otherSignIn.parentElement.hidden = false;
 }
 
 function showAuthError(message) {
@@ -230,6 +261,19 @@ async function verifyLedgerSession() {
   }
 }
 
+function readAccountImage(file) {
+  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Choose a JPG, PNG or WebP image.');
+  }
+  if (file.size > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => resolve(reader.result), { once: true });
+    reader.addEventListener('error', () => reject(new Error('The image could not be read.')), { once: true });
+    reader.readAsDataURL(file);
+  });
+}
+
 if (serverAccount) {
   window.addEventListener('focus', verifyLedgerSession);
   window.addEventListener('pageshow', verifyLedgerSession);
@@ -259,6 +303,14 @@ if (serverAccount) {
   const form = document.getElementById('customer-profile-form');
   const errorLine = document.getElementById('customer-profile-error');
   const save = form.querySelector('[type="submit"]');
+  const avatar = document.getElementById('customer-avatar');
+  const preview = document.getElementById('customer-avatar-preview');
+  const avatarPath = '/api/customer-profile/avatar';
+  for (const image of [avatar, preview]) {
+    image.addEventListener('load', () => { image.hidden = false; });
+    image.addEventListener('error', () => { image.hidden = true; });
+  }
+  avatar.src = avatarPath;
 
   function showProfileError(error) {
     if ([401, 403].includes(error.status)) verifyLedgerSession();
@@ -268,6 +320,8 @@ if (serverAccount) {
 
   document.getElementById('customer-profile-open').addEventListener('click', async () => {
     form.reset();
+    preview.hidden = avatar.hidden;
+    preview.src = avatar.src;
     errorLine.hidden = true;
     save.disabled = true;
     editor.showModal();
@@ -287,9 +341,12 @@ if (serverAccount) {
     save.disabled = true;
     errorLine.hidden = true;
     try {
+      const file = form.elements.avatar.files[0];
       await accountRequest('customer-profile', {
         name: form.elements.displayName.value, workspace: form.elements.workspaceName.value,
+        ...(file && { avatar: await readAccountImage(file) }),
       });
+      if (file) avatar.src = avatarPath + '?v=' + Date.now();
       editor.close();
     } catch (error) {
       showProfileError(error);

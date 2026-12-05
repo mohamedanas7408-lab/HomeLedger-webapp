@@ -2,6 +2,7 @@
 
 const propertyWorkspace = (() => {
   const panel = document.getElementById('property-workspace');
+  const workspace = document.getElementById('property-management');
   const storageKey = 'homeledger-property-v2:' + ledgerAccount?.id;
   let propertyId = '';
   let editor;
@@ -109,12 +110,17 @@ const propertyWorkspace = (() => {
       message.hidden = true;
       const dialog = editor;
       const values = { ...Object.fromEntries(new FormData(form)), ...fixed };
-      if (!previousPayload || JSON.stringify(previousPayload.values) !== JSON.stringify(values)) {
-        previousPayload = { action, values, requestId: crypto.randomUUID() };
-      }
       try {
-        const record = await request('properties', previousPayload);
-        if (action === 'property') propertyId = record.id;
+        if (action === 'agreement') {
+          const image = await readAccountImage(values.image);
+          await request('properties/leases/' + fixed.lease + '/agreement', { image });
+        } else {
+          if (!previousPayload || JSON.stringify(previousPayload.values) !== JSON.stringify(values)) {
+            previousPayload = { action, values, requestId: crypto.randomUUID() };
+          }
+          const record = await request('properties', previousPayload);
+          if (action === 'property') propertyId = record.id;
+        }
       } catch (error) {
         message.textContent = t(error.message);
         message.hidden = false;
@@ -124,16 +130,21 @@ const propertyWorkspace = (() => {
         cancel.disabled = false;
       }
       dialog.close();
-      if (!panel.hidden) render();
+      if (!workspace.hidden) render();
     });
     editor.showModal();
   }
 
-  function table(title, headers, rows) {
-    const section = element('section');
-    section.append(element('h3', t(title)));
+  function table(title, headers, rows, action) {
+    const section = element('details', undefined, 'property-section');
+    section.name = 'property-records';
+    section.dataset.section = title;
+    section.append(element('summary', t(title)));
+    const content = element('div', undefined, 'property-section-content');
+    section.append(content);
+    if (action) content.append(action);
     if (!rows.length) {
-      section.append(element('p', t('No records yet.'), 'property-muted'));
+      content.append(element('p', t('No records yet.'), 'property-muted'));
       return section;
     }
     const wrapper = element('div', undefined, 'table-wrap');
@@ -155,7 +166,7 @@ const propertyWorkspace = (() => {
       }
     }
     wrapper.append(table);
-    section.append(wrapper);
+    content.append(wrapper);
     return section;
   }
 
@@ -170,8 +181,11 @@ const propertyWorkspace = (() => {
       panel.replaceChildren(element('p', t(error.message), 'error'));
       return;
     }
-    if (version !== renderVersion || panel.hidden) return;
+    if (version !== renderVersion || workspace.hidden) return;
     const property = data.properties.find(row => row.id === propertyId) ?? data.properties[0];
+    const previousSection = panel.dataset.propertyId === property?.id
+      ? panel.querySelector('.property-section[open]')?.dataset.section ?? ''
+      : undefined;
     const toolbar = element('div', undefined, 'property-tools');
     const address = input();
     address.required = false;
@@ -182,6 +196,7 @@ const propertyWorkspace = (() => {
     ])));
     panel.replaceChildren(toolbar);
     if (!property) {
+      delete panel.dataset.propertyId;
       if (localStorage.getItem(storageKey)) {
         const migrate = button('Import browser property records', async () => {
           migrate.disabled = true;
@@ -199,6 +214,7 @@ const propertyWorkspace = (() => {
       return;
     }
     propertyId = property.id;
+    panel.dataset.propertyId = propertyId;
     const picker = select(data.properties.map(row => [row.id, row.name]));
     picker.value = propertyId;
     picker.addEventListener('change', () => {
@@ -209,16 +225,17 @@ const propertyWorkspace = (() => {
     const units = propertyData.propertyUnits(data, propertyId);
     const propertyUnitIds = new Set(units.map(unit => unit.id));
     const leases = data.leases.filter(lease => propertyUnitIds.has(lease.unit_id));
+    const agreements = new Set(data.agreementLeaseIds);
     const bills = data.bills.filter(bill => propertyUnitIds.has(bill.unit_id));
     const outstanding = bills.reduce((sum, bill) => sum + propertyData.billOutstanding(data, bill), 0);
     const billed = bills.reduce((sum, bill) => sum + bill.total_paise, 0);
     const liability = leases.reduce((sum, lease) => sum + propertyData.depositBalance(data, lease.id), 0);
     const blockDefault = property.type === 'standalone' ? 'Main' : '';
     const floorDefault = property.type === 'standalone' ? 'Ground' : '';
-    toolbar.append(button('Add unit', () => open('Add unit', 'unit', [
+    const addUnit = button('Add unit', () => open('Add unit', 'unit', [
       ['block', 'Block', input('text', blockDefault)], ['floor', 'Floor', input('text', floorDefault)],
       ['code', 'Unit code', input()],
-    ], { property: property.id })));
+    ], { property: property.id }));
     function unitName(unit) {
       const floor = data.floors.find(row => row.id === unit.floor_id);
       const block = data.blocks.find(row => row.id === floor.block_id);
@@ -226,16 +243,17 @@ const propertyWorkspace = (() => {
     }
     const tenantName = lease => data.parties.find(party => party.id === lease.tenant_id).name;
     const leaseName = lease => unitName(units.find(unit => unit.id === lease.unit_id)) + ' · ' + tenantName(lease);
+    let addLease;
     if (units.length) {
       const due = input('number', '1');
       due.min = 1;
       due.max = 31;
-      toolbar.append(button('Add lease', () => open('Add lease', 'lease', [
+      addLease = button('Add lease', () => open('Add lease', 'lease', [
         ['unit', 'Unit', select(units.map(unit => [unit.id, unitName(unit)]))],
         ['tenant', 'Tenant name', input()], ['start', 'Start date', input('date')], ['end', 'End date', input('date')],
         ['rent', 'Monthly rent (₹)', amount()], ['deposit', 'Agreed deposit (₹)', amount('0')],
         ['due', 'Due day', due],
-      ])));
+      ]));
     }
     if (property.address) panel.append(element('p', property.address, 'property-muted'));
     const totals = element('dl', undefined, 'property-totals');
@@ -252,9 +270,23 @@ const propertyWorkspace = (() => {
     panel.append(table('Units', ['Unit', 'Occupancy'], units.map(unit => [
       unitName(unit), t(leases.some(lease => lease.unit_id === unit.id && propertyData.occupancyStates.has(lease.status)
         && lease.start_date <= current && current <= lease.end_date) ? 'Occupied' : 'Vacant'),
-    ])));
+    ]), addUnit));
     panel.append(table('Leases', ['Unit and tenant', 'Lease dates', 'Rent', 'Deposit held', 'Status', 'Actions'], leases.map(lease => {
       const actions = element('div', undefined, 'property-tools');
+      const hasAgreement = agreements.has(lease.id);
+      if (hasAgreement) {
+        const view = element('a', t('View agreement'), 'button secondary');
+        view.href = '/api/properties/leases/' + lease.id + '/agreement';
+        view.target = '_blank';
+        view.rel = 'noopener';
+        actions.append(view);
+      }
+      const attach = hasAgreement ? 'Replace agreement image' : 'Add agreement image';
+      actions.append(button(attach, () => {
+        const image = input('file');
+        image.accept = 'image/jpeg,image/png,image/webp';
+        open(attach, 'agreement', [['image', 'Agreement image (JPG, PNG or WebP, up to 5 MB)', image]], { lease: lease.id });
+      }));
       const next = propertyData.leaseTransitions[lease.status];
       if (next?.length) actions.append(button('Change status', () => open('Change status', 'lease-status',
         [['status', 'Status', choices(next)]], { lease: lease.id })));
@@ -274,7 +306,7 @@ const propertyWorkspace = (() => {
       }
       return [leaseName(lease), lease.start_date + ' – ' + lease.end_date, format(lease.rent_paise),
         format(propertyData.depositBalance(data, lease.id)), t(lease.status), actions];
-    })));
+    }), addLease));
     panel.append(table('Rent bills', ['Unit and tenant', 'Billing month', 'Due date', 'Billed', 'Outstanding', 'Status', 'Actions'],
       [...bills].reverse().map(bill => {
         const balance = propertyData.billOutstanding(data, bill);
@@ -302,6 +334,12 @@ const propertyWorkspace = (() => {
       data.deposits.filter(row => leaseById.has(row.lease_id)).reverse().map(row => [
         leaseName(leaseById.get(row.lease_id)), row.date, t(row.event_type), format(row.amount_paise),
       ])));
+    const openSection = previousSection ?? (bills.length ? 'Rent bills' : units.length ? 'Leases' : 'Units');
+    if (!document.getElementById('property-maintenance').open) {
+      for (const section of panel.querySelectorAll('.property-section')) {
+        if (section.dataset.section === openSection) section.open = true;
+      }
+    }
   }
 
   return { render };

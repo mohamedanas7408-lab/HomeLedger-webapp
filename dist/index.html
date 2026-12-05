@@ -8,17 +8,17 @@
 <title>HomeLedger | Household accounts</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=opening-forward">
 <!-- auth-bootstrap -->
-<script defer src="language.js"></script>
+<script defer src="language.js?v=profile-images"></script>
 <script defer src="reports.js"></script>
-<script defer src="auth.js?v=17"></script>
+<script defer src="auth.js?v=22"></script>
 <script defer src="receipt.js"></script>
 <script defer src="receipt-files.js"></script>
-<script defer src="maintenance.js"></script>
+<script defer src="maintenance.js?v=property"></script>
 <script defer src="property-data.js"></script>
-<script defer src="property-workspace.js"></script>
-<script defer src="app.js"></script>
+<script defer src="property-workspace.js?v=3"></script>
+<script defer src="app.js?v=property"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true"><defs>
@@ -37,7 +37,13 @@
 <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></symbol>
 <symbol id="pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10z"/><path d="M14 3v7h7a9 9 0 0 0-7-7z"/></symbol>
 </defs></svg>
-<main id="auth-page" class="auth-page" aria-labelledby="auth-title">
+<div id="opening-screen" class="opening-screen" role="status" hidden>
+  <div class="opening-brand">
+    <span class="brand-mark" aria-hidden="true"><svg><use href="#home"/></svg></span>
+    <span class="opening-wordmark">HomeLedger</span>
+  </div>
+</div>
+<main id="auth-page" class="auth-page" aria-labelledby="auth-title" hidden>
 <div class="auth-stage">
 <div class="auth-art" aria-hidden="true">
 <div class="auth-orbit"></div>
@@ -72,12 +78,7 @@
 <button id="auth-submit" class="button primary" type="submit">Sign in</button>
 </form>
 <p class="auth-note" hidden>Sign in to your HomeLedger account.</p>
-<p class="auth-note" id="other-sign-in" hidden><a href="/?super-admin=1">Super Admin sign in</a></p>
-<div id="server-required">
-  <p class="auth-note">HomeLedger sign-in needs the local Node.js server.</p>
-  <a class="button primary" href="http://127.0.0.1:8765/">Open HomeLedger server</a>
-  <p class="auth-note"><a href="http://127.0.0.1:8765/super-admin">Super Admin sign in</a></p>
-</div>
+<p class="auth-note" id="other-sign-in" hidden><a href="/">Customer sign in</a></p>
 </section>
 </div>
 </main>
@@ -99,7 +100,7 @@
 <main>
 <div class="content">
 <div class="ledger-toolbar">
-<button type="button" class="button secondary" id="customer-profile-open">Account profile</button>
+<button type="button" class="button secondary" id="customer-profile-open"><img id="customer-avatar" class="customer-avatar" alt="" hidden><span>Account profile</span></button>
 <label for="ledger-select"><span>Ledgers Category</span><select id="ledger-select">
 <option value="home">Home</option><option value="office">Office</option><option value="rental">Rental Property</option>
 </select></label>
@@ -113,7 +114,6 @@
 </div>
 <a class="button secondary" href="#today" data-page="today"><svg aria-hidden="true"><use href="#calendar"/></svg><span>Today's spending</span></a>
 <a class="button secondary" href="#property-workspace" data-page="property-workspace" id="property-workspace-link" hidden><svg aria-hidden="true"><use href="#home"/></svg><span>Property management</span></a>
-<a class="button secondary" href="#maintenance" data-page="maintenance" id="maintenance-link" hidden><svg aria-hidden="true"><use href="#ledger"/></svg><span>Maintenance Reports</span></a>
 </div>
 <form id="subcategory-form" class="subcategory-form" hidden>
 <label for="subcategory-name"><span>Subcategory name</span><input id="subcategory-name" required maxlength="40"></label>
@@ -140,8 +140,11 @@
 <div id="filters" class="filters" hidden><input type="search" id="search" placeholder="Search entries" aria-label="Search transactions"><select id="filter-type" aria-label="Transaction type"><option value="">All types</option><option value="income">Income</option><option value="expense">Expenses</option></select></div>
 <div id="records"></div>
 </section>
-<section id="property-workspace" class="panel property-workspace" aria-labelledby="page-title" hidden></section>
-<section id="maintenance" class="panel" aria-label="Maintenance Reports" hidden>
+<div id="property-management" hidden>
+<section id="property-workspace" class="panel property-workspace" aria-labelledby="page-title"></section>
+<details id="property-maintenance" class="panel property-section" name="property-records">
+<summary>Maintenance Reports</summary>
+<section id="maintenance" aria-label="Maintenance Reports">
 <div class="panel-head maintenance-tools">
 <label for="maintenance-house"><span>Property</span><select id="maintenance-house"></select></label>
 <button class="button primary" id="new-maintenance-report" type="button"><svg aria-hidden="true"><use href="#plus"/></svg><span>New Maintenance Report</span></button>
@@ -149,6 +152,8 @@
 </div>
 <div id="maintenance-records"></div>
 </section>
+</details>
+</div>
 </div>
 </main>
 </div>
@@ -222,6 +227,11 @@
 <div class="form-grid">
   <label>Your name<input name="displayName" maxlength="120" autocomplete="name" required></label>
   <label>Workspace name<input name="workspaceName" maxlength="120" required></label>
+  <div class="full profile-photo-field">
+    <img id="customer-avatar-preview" class="customer-avatar" alt="Profile photo" hidden>
+    <label>Profile photo<input name="avatar" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="profile-photo-formats"></label>
+    <small id="profile-photo-formats">JPG, PNG or WebP. Up to 5 MB.</small>
+  </div>
 </div>
 <p id="customer-profile-error" class="error" role="alert" hidden></p>
 <div class="dialog-actions">

@@ -33,9 +33,9 @@ The server binds to localhost by default and creates or upgrades `data/homeledge
    finally { Remove-Item Env:HOMELEDGER_ADMIN_PASSWORD, Env:HOMELEDGER_ADMIN_EMAIL }
    ```
 
-3. Start or restart the server with `node server.cjs`. Sign in through the regular HomeLedger page with the new credentials. HomeLedger opens `/super-admin`. Customer accounts use `/app`.
+3. Start or restart the server with `node server.cjs`. Press **Ctrl+A** on the HomeLedger sign-in page to open Super Admin sign-in, then enter the new credentials. HomeLedger opens `/super-admin`. Customer accounts use `/app`.
 
-Open `/` for the customer app and `/?super-admin=1` for Super Admin sign-in. Each area has its own session and sign-out.
+Each area has its own session and sign-out.
 
 Suspension revokes the customer's server sessions and leaves saved records intact. After reactivation, the customer signs in again. The panel shows account details and status history. Cash ledgers and receipt files already stored on a device remain in its browser storage.
 
@@ -64,6 +64,8 @@ Select **Rental Property → Property management**. Add a property, then add uni
 
 Use **Record payment** on a bill to enter a full or partial rent payment. The property page shows billed rent, collections, outstanding rent, and deposits held. Use **Record deposit event** to enter deposit receipts and refunds.
 
+Open **Leases** and select **Add agreement image** on a saved lease. Use **View agreement** or **Replace agreement image** after uploading. In **Account profile**, choose a profile photo and select **Save**. Both accept JPG, PNG, and WebP images up to 5 MB.
+
 Property management uses the same server sign-in as the rest of HomeLedger.
 
 If you used Property management before the server was introduced, select **Import browser property records** before adding properties on the server. The import validates and reconciles the existing properties, leases, bills, payments, and deposits, and keeps the browser copy. The server stores new Property management records in its SQLite database.
@@ -72,7 +74,7 @@ Existing Home, Office, and Property cash transactions, receipts, and monthly rep
 
 ## Maintenance reports
 
-1. Select **Rental Property → Maintenance Reports** and choose **House 1**, **House 2**, or **House 3**.
+1. Select **Rental Property → Property management**. Open **Maintenance Reports** and choose the property for the report.
 2. Select **New Maintenance Report**. Enter the issue, what to do next, and the status. You can attach a photo and add a repair cost once you know it.
 3. Select **Open report** from that house's list to edit the details or change the status.
 
@@ -83,7 +85,3 @@ Use **Link existing paid expense** to associate a saved Property expense with a 
 - Open **Monthly reports** and select a month to review the active account. Download the report as PDF, CSV, or Excel.
 - Select **Receipt PDF** in a report row to download its receipt. The monthly PDF download also includes the saved receipt pages.
 - Open **Today's spending** to see today's expenses for the active account. When HomeLedger is installed from an HTTPS site, its phone home-screen icon opens this view.
-
-
-admin@homeledger.test
-anas7408

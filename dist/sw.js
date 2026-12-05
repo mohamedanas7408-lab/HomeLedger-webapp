@@ -2,10 +2,10 @@
 
 const scope = self.registration.scope;
 const cachePrefix = 'homeledger:' + scope + ':';
-const cacheName = cachePrefix + '17';
+const cacheName = cachePrefix + '22';
 const files = [
-  'styles.css', 'app.js', 'auth.js?v=17', 'language.js', 'reports.js',
-  'receipt.js', 'receipt-files.js', 'maintenance.js', 'property-data.js', 'property-workspace.js',
+  'styles.css?v=opening-forward', 'app.js?v=property', 'auth.js?v=22', 'language.js?v=profile-images', 'reports.js',
+  'receipt.js', 'receipt-files.js', 'maintenance.js?v=property', 'property-data.js', 'property-workspace.js?v=3',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'ocr/tesseract.min.js', 'ocr/assets.js', 'pdf/pdf-lib.min.js',
 ].map(path => new URL(path, scope).href);

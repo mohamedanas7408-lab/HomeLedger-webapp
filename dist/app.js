@@ -440,8 +440,7 @@ function render() {
   const page = pageName();
   const todayView = page === 'today';
   const maintenanceView = page === 'maintenance';
-  const propertyView = page === 'property-workspace';
-  const propertyPanel = maintenanceView || propertyView;
+  const propertyPanel = maintenanceView || page === 'property-workspace';
   updateUndo();
   window.clearTimeout(midnightTimer);
   $('month-field').hidden = todayView || propertyPanel;
@@ -449,24 +448,20 @@ function render() {
   $('today-summary').hidden = !todayView;
   $('analytics').hidden = todayView || propertyPanel || page === 'transactions';
   $('ledger-panel').hidden = propertyPanel;
-  $('property-workspace').hidden = !propertyView;
+  $('property-management').hidden = !propertyPanel;
   $('property-workspace-link').hidden = ledger !== 'rental';
-  $('maintenance').hidden = !maintenanceView;
-  $('maintenance-link').hidden = ledger !== 'rental';
-  const [title, description] = pages[page].map(text => t(text));
+  const [title, description] = pages[maintenanceView ? 'property-workspace' : page].map(text => t(text));
   $('page-title').textContent = title;
   $('header-add-label').textContent = t(ledgerProfiles[ledger].addLabel);
   $('page-description').textContent = todayView ? activeLedgerName() : description;
   for (const link of document.querySelectorAll('[data-page]')) {
-    if (link.dataset.page === page) link.setAttribute('aria-current', 'page');
+    if (link.dataset.page === (maintenanceView ? 'property-workspace' : page)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  if (propertyView) {
+  if (propertyPanel) {
     propertyWorkspace.render();
-    return;
-  }
-  if (maintenanceView) {
-    renderMaintenance();
+    if (maintenanceView) $('property-maintenance').open = true;
+    if ($('property-maintenance').open) renderMaintenance();
     return;
   }
   if (todayView) {
@@ -1001,7 +996,7 @@ function archiveSubcategory(account) {
   }
   if (subcategory?.id === account.id) switchLedger(ledger, '');
   else renderSubcategoryPicker();
-  if (pageName() === 'maintenance') renderMaintenance();
+  if (maintenanceIsVisible()) renderMaintenance();
   $('subcategory-toggle').focus();
 }
 
@@ -1086,7 +1081,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('storage', event => {
   if (!ledgerAccount) return;
   if ((event.key === maintenanceKey || event.key === subcategoriesKey + ':rental') &&
-      pageName() === 'maintenance') renderMaintenance();
+      maintenanceIsVisible()) renderMaintenance();
   if (event.key === subcategoriesKey + ':' + ledger || event.key === null) renderSubcategoryPicker();
   if (event.key !== key && event.key !== optionsKey && event.key !== null) return;
   refreshEntries();

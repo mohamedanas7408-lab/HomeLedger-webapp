@@ -6,7 +6,7 @@
   --border: #e6def2;
   --accent: #5a3bc4;
   --accent-dark: #4426a3;
-  --admin-rail: #211539;
+  --admin-gutter: clamp(16px, 4vw, 48px);
   background: linear-gradient(130deg, #e5daf9 0%, var(--canvas) 34%, #faf8fd 100%);
 }
 
@@ -19,7 +19,7 @@
   width: min(100%, 1440px);
   min-height: 72px;
   margin: auto;
-  padding: 12px clamp(16px, 4vw, 48px);
+  padding: 12px var(--admin-gutter);
 }
 .admin-header .brand { letter-spacing: -.035em; }
 .admin-brand-mark {
@@ -47,26 +47,26 @@
   grid-template-columns: minmax(168px, 210px) minmax(0, 1fr);
   gap: clamp(16px, 3vw, 36px);
   width: min(100%, 1440px);
-  padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px);
+  padding: clamp(20px, 4vw, 48px) var(--admin-gutter);
 }
-.admin-layout aside { align-self: start; }
+.admin-layout aside { align-self: start; min-width: 0; }
 .admin-nav {
   grid-template-columns: 1fr;
   gap: 6px;
   padding: 10px;
   border-radius: 16px;
-  background: var(--admin-rail);
+  background: var(--surface);
   box-shadow: 0 10px 24px #21153918;
 }
 .admin-nav a {
   justify-content: flex-start;
   min-height: 44px;
   padding-inline: 12px;
-  color: #eee6fb;
+  color: var(--muted);
   text-align: start;
 }
-.admin-nav a:hover { background: #3b285f; }
-.admin-nav a[aria-current] { color: #321d69; background: #dbcaff; }
+.admin-nav a:hover { background: #f1eafa; }
+.admin-nav a[aria-current] { background: #eee4fb; color: var(--accent-dark); }
 .admin-main { min-width: 0; }
 .admin-main h1 {
   margin-bottom: 18px;
@@ -82,9 +82,14 @@
 .admin-panel #admin-results:empty { display: none; }
 .admin-panel .error, .admin-panel #admin-retry { margin-top: 12px; }
 .admin-status { color: var(--muted); }
-.admin-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 20px; }
-.admin-filters label { display: grid; flex: 1 1 140px; gap: 5px; font-size: .88rem; font-weight: 650; }
-.admin-filters label:first-child { flex-grow: 2; }
+.admin-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.admin-filters label { display: grid; min-width: 0; gap: 5px; font-size: .88rem; font-weight: 650; }
 .admin-filters input, .admin-filters select {
   width: 100%;
   min-width: 0;
@@ -99,17 +104,30 @@
 .admin-shell .button.primary { background: var(--accent); box-shadow: none; }
 .admin-shell .button.primary:hover { background: var(--accent-dark); }
 .admin-shell :focus-visible { outline-color: #7454cd; }
-.admin-header :focus-visible, .admin-nav :focus-visible { outline-color: #dbcaff; }
+.admin-header :focus-visible { outline-color: #dbcaff; }
 .admin-panel .table-wrap { border: 1px solid var(--border); border-radius: 11px; }
 .admin-table { min-width: 600px; }
+.admin-table th, .admin-table td { padding: 12px; vertical-align: top; }
 .admin-table th { border-top: 0; background: #f1eafa; }
 .admin-table td { overflow-wrap: anywhere; }
-.admin-table td:last-child { white-space: nowrap; }
+.admin-table td:first-child { min-width: 100px; }
 .admin-table tbody tr:hover { background: #faf7fd; }
 .admin-account { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 20px; margin: 0; }
 .admin-account dt { font-weight: 650; }
 .admin-account dd { margin: 0; overflow-wrap: anywhere; }
-.admin-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-customers { min-width: 760px; table-layout: fixed; }
+.admin-customers th:first-child { width: 24%; }
+.admin-customers th:nth-child(2) { width: 16%; }
+.admin-customers th:nth-child(3) { width: 12%; }
+.admin-customers th:nth-child(4) { width: 16%; }
+.admin-customers th:nth-child(5) { width: 12%; }
+.admin-customers th:last-child { width: 20%; }
+.admin-customers td { vertical-align: middle; }
+.admin-customer-identity { display: grid; gap: 3px; }
+.admin-customer-identity span { color: var(--muted); font-size: .82rem; font-weight: 500; }
+.admin-row-actions { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.admin-row-actions .button { min-height: 32px; padding: 5px 8px; font-size: .78rem; }
+.admin-shell .admin-row-actions .button:first-child { background: var(--surface); }
 #customer-details { width: min(540px, calc(100% - 24px)); }
 .admin-customer-history { margin-top: 22px; }
 .admin-customer-history h3 { margin-bottom: 8px; }
@@ -121,8 +139,8 @@
 
 @media (max-width: 720px) {
   .admin-shell .content.admin-layout { grid-template-columns: minmax(0, 1fr); }
-  .admin-nav { display: flex; flex-wrap: wrap; }
-  .admin-nav a { flex: 1 1 auto; justify-content: center; }
+  .admin-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .admin-nav a { justify-content: center; text-align: center; }
 }
 
 .admin-shell {
@@ -137,8 +155,7 @@
 }
 .admin-nav {
   padding: 12px;
-  border: 1px solid #483268;
-  background: linear-gradient(155deg, #39265d, #211539 75%);
+  border: 1px solid var(--border);
 }
 .admin-nav a {
   gap: 10px;
@@ -155,21 +172,15 @@
 .admin-nav a[aria-current]::before { background: currentColor; }
 .admin-page-heading {
   display: flex;
-  align-items: flex-end;
-  min-height: 90px;
-  margin-bottom: 18px;
-  padding: 16px 20px;
-  border: 1px solid #e2d5f3;
-  border-inline-start: 4px solid #7955d3;
-  border-radius: 13px;
-  background: linear-gradient(100deg, #eee4fb, #fcf9ff);
+  align-items: center;
+  min-height: 52px;
+  margin-bottom: 14px;
 }
 .admin-main .admin-page-heading h1 { margin: 0; }
 .admin-panel { box-shadow: 0 10px 28px #39245d0d; }
 .admin-filters {
-  padding: 14px;
-  border-radius: 11px;
-  background: #f1eafa;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
 }
 .admin-filters input, .admin-filters select { background: #fff; }
 .admin-shell .admin-filters .button.secondary { background: #5a3bc4; border-color: #5a3bc4; color: #fff; }
@@ -178,7 +189,13 @@
 .admin-table tbody tr:hover { background: #f4edfb; }
 
 @media (max-width: 720px) {
+  .admin-shell .site-header { position: static; }
   .admin-sidebar { position: static; }
-  .admin-nav a { min-height: 43px; }
-  .admin-page-heading { min-height: 64px; margin-bottom: 12px; padding: 12px 14px; }
+  .admin-nav a { min-height: 43px; padding-inline: 6px; }
+  .admin-nav a::before { display: none; }
+  .admin-page-heading { min-height: 44px; margin-bottom: 12px; }
+}
+
+@media (max-width: 520px) {
+  .admin-filters { grid-template-columns: minmax(0, 1fr); }
 }

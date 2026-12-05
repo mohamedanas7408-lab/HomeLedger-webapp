@@ -345,10 +345,14 @@ async function saveMaintenanceReport(event) {
   notify('Maintenance report saved.');
 }
 
+function maintenanceIsVisible() {
+  return !$('property-management').hidden && $('property-maintenance').open;
+}
+
 function initializeMaintenance() {
   const editor = $('maintenance-editor');
-  $('maintenance-link').addEventListener('click', () => {
-    if (subcategory) selectMaintenanceHouse(subcategory.id);
+  $('property-maintenance').addEventListener('toggle', () => {
+    if (maintenanceIsVisible()) renderMaintenance();
   });
   $('maintenance-house').addEventListener('change', event => selectMaintenanceHouse(event.target.value));
   $('new-maintenance-report').addEventListener('click', () => openMaintenanceEditor());

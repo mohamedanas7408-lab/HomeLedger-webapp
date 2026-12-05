@@ -75,7 +75,11 @@ test('Super Admin routes, suspension, atomic audit, reactivation and privacy', {
   const targetCredentials = { email: 'active@example.test', password: customer.password };
   const secondSession = await send('/api/signin', 200, null, targetCredentials);
   assert.equal(target.body.destination, '/app');
-  const supervisor = await send('/api/signin', 200, null, admin);
+  const wrongSignIn = await send('/api/signin', 403, null, admin);
+  assert.equal(wrongSignIn.body.error, 'Customer account required.');
+  assert.equal(wrongSignIn.cookie, undefined);
+  const adminCredentials = { ...admin, mode: 'super-admin' };
+  const supervisor = await send('/api/signin', 200, null, adminCredentials);
   assert.equal(supervisor.body.destination, '/super-admin');
   assert.match(supervisor.cookie, /^homeledger_admin_auth=/);
   assert.match(target.cookie, /^homeledger_auth=/);
@@ -110,6 +114,36 @@ test('Super Admin routes, suspension, atomic audit, reactivation and privacy', {
   const property = await send('/api/properties', 200, target.cookie, {
     action: 'property', requestId: randomUUID(), values: { name: 'Private property', type: 'standalone' },
   });
+  const unit = await send('/api/properties', 200, target.cookie, {
+    action: 'unit', requestId: randomUUID(),
+    values: { property: property.body.id, block: 'Main', floor: 'Ground', code: '1' },
+  });
+  const lease = await send('/api/properties', 200, target.cookie, {
+    action: 'lease', requestId: randomUUID(),
+    values: { unit: unit.body.id, tenant: 'Test tenant', start: '2026-01-01', end: '2026-12-31', rent: '1000', deposit: '0', due: '1' },
+  });
+  const avatarPath = '/api/customer-profile/avatar';
+  const agreementPath = '/api/properties/leases/' + lease.body.id + '/agreement';
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC14AAAAASUVORK5CYII=';
+  const image = 'data:image/png;base64,' + png;
+  const profile = { name: 'Érika Customer', workspace: 'Oak House' };
+  await send('/api/customer-profile', 400, target.cookie, { ...profile, name: 'Rejected', avatar: 'data:image/png;base64,YWJj' });
+  assert.deepEqual((await send('/api/customer-profile', 200, target.cookie)).body, profile);
+  await send('/api/customer-profile', 200, target.cookie, { ...profile, avatar: image });
+  await send('/api/customer-profile', 200, target.cookie, profile);
+  await send(agreementPath, 404, legacy.cookie, { image });
+  await send(agreementPath, 200, target.cookie, { image });
+  await send(agreementPath, 400, target.cookie, { image: 'data:image/svg+xml;base64,YWJj' });
+  for (const path of [avatarPath, agreementPath]) {
+    const media = await fetch(origin + path, { headers: { cookie: target.cookie } });
+    assert.equal(media.status, 200);
+    assert.equal(media.headers.get('content-type'), 'image/png');
+    assert.match(media.headers.get('cache-control'), /no-store/);
+    assert.deepEqual(Buffer.from(await media.arrayBuffer()), Buffer.from(png, 'base64'));
+    await send(path, 401);
+    await send(path, 404, legacy.cookie);
+    await send(path, 403, supervisor.cookie);
+  }
   const action = '/api/super-admin/customers/' + target.body.workspaceId + '/status';
   const suspend = { status: 'suspended', expectedStatus: 'active' };
   const reactivate = { status: 'active', expectedStatus: 'suspended' };
@@ -142,6 +176,7 @@ test('Super Admin routes, suspension, atomic audit, reactivation and privacy', {
   await send('/app', 200, restored.cookie);
   const records = (await send('/api/properties', 200, restored.cookie)).body;
   assert.deepEqual(records.properties, [property.body]);
+  assert.deepEqual(records.agreementLeaseIds, [lease.body.id]);
   const audit = (await send('/api/super-admin/activity', 200, supervisor.cookie)).body;
   assert.deepEqual(audit.map(event => [event.admin, event.customer, event.previousStatus, event.newStatus]), [
     [admin.email, targetCredentials.email, 'suspended', 'active'],
@@ -155,7 +190,7 @@ test('Super Admin routes, suspension, atomic audit, reactivation and privacy', {
   assert.deepEqual(Object.keys(details), ['id', 'name', 'email', 'workspace', 'joinedAt', 'lastSignInAt', 'status', 'activity']);
   assert.equal(details.email, targetCredentials.email);
   assert.deepEqual(details.activity.map(event => event.newStatus), ['active', 'suspended']);
-  const renewed = await send('/api/signin', 200, restored.cookie, admin);
+  const renewed = await send('/api/signin', 200, restored.cookie, adminCredentials);
   const bothRenewed = restored.cookie + '; ' + renewed.cookie;
   await send('/api/super-admin/signout', 200, bothRenewed, {});
   await send('/api/super-admin/access', 403, bothRenewed);

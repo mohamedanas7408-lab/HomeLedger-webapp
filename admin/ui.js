@@ -6,7 +6,7 @@ const routes = {
   '/super-admin/admin-access': 'Admin Access',
   '/super-admin/activity-log': 'Activity Log',
 };
-const screen = routes[location.pathname];
+let screen;
 const byId = id => document.getElementById(id);
 const statusLine = byId('admin-status');
 const errorLine = byId('admin-error');
@@ -23,12 +23,10 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 let pendingChange;
 let loadVersion = 0;
-
-byId('admin-title').textContent = screen;
-document.title = screen + ' | HomeLedger Super Admin';
-for (const link of document.querySelectorAll('.admin-nav a')) {
-  if (routes[new URL(link.href).pathname] === screen) link.setAttribute('aria-current', 'page');
-}
+let leaving = false;
+const signInPage = '/?super-admin=1';
+const signOutPath = '/api/super-admin/signout';
+const menuLinks = document.querySelectorAll('.admin-nav a');
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -47,7 +45,8 @@ async function request(path, data) {
   if ([401, 403].includes(response.status)) {
     results.replaceChildren();
     if (dialog.open) dialog.close();
-    location.replace('/?super-admin=1');
+    leaving = true;
+    location.replace(signInPage);
     throw new Error('Your Super Admin session ended.');
   }
   const payload = await response.json().catch(() => null);
@@ -58,12 +57,12 @@ async function request(path, data) {
   return payload;
 }
 
-function table(headers, rows) {
+function table(headers, rows, className = 'admin-table') {
   const wrapper = node('div', undefined, 'table-wrap');
   wrapper.tabIndex = 0;
   wrapper.setAttribute('role', 'region');
   wrapper.setAttribute('aria-label', screen);
-  const element = node('table', undefined, 'admin-table');
+  const element = node('table', undefined, className);
   const head = element.createTHead().insertRow();
   for (const title of headers) {
     const cell = node('th', title);
@@ -146,8 +145,11 @@ function customerRows(customers) {
     view.setAttribute('aria-label', 'View details for ' + customer.email);
     view.addEventListener('click', () => showCustomerDetails(customer.id));
     const actions = node('div', undefined, 'admin-row-actions');
-    actions.append(button, view);
-    return [customer.name, customer.email, customer.workspace, customer.joinedAt && dateFormat.format(new Date(customer.joinedAt)),
+    actions.append(view, button);
+    const identity = node('div', undefined, 'admin-customer-identity');
+    if (customer.name) identity.append(node('strong', customer.name));
+    identity.append(node('span', customer.email));
+    return [identity, customer.workspace, customer.joinedAt && dateFormat.format(new Date(customer.joinedAt)),
       customer.lastSignInAt && timeFormat.format(new Date(customer.lastSignInAt)),
       node('span', stateLabel(customer.status), 'admin-badge ' + customer.status), actions];
   });
@@ -166,7 +168,8 @@ async function load() {
       const search = new URLSearchParams(new FormData(filters));
       const customers = await request('/api/super-admin/customers?' + search);
       if (customers.length) {
-        content = table(['Name', 'Email', 'Workspace', 'Joined', 'Last sign-in', 'Status', 'Actions'], customerRows(customers));
+        content = table(['Customer', 'Workspace', 'Joined', 'Last sign-in', 'Status', 'Actions'],
+          customerRows(customers), 'admin-table admin-customers');
       }
       emptyMessage = 'No customers match your filters.';
     } else if (screen === 'Activity Log') {
@@ -194,7 +197,43 @@ async function load() {
   }
 }
 
-filters.hidden = screen !== 'Customers';
+function showScreen() {
+  screen = routes[location.pathname];
+  byId('admin-title').textContent = screen;
+  document.title = screen + ' | HomeLedger Super Admin';
+  for (const link of menuLinks) {
+    if (routes[new URL(link.href).pathname] === screen) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  filters.hidden = screen !== 'Customers';
+  load();
+}
+
+for (const link of [...menuLinks, document.querySelector('.admin-header .brand')]) {
+  link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey
+        || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (link.href === location.href) return;
+    history.pushState(null, '', link.href);
+    showScreen();
+  });
+}
+window.addEventListener('popstate', () => {
+  if (!leaving) showScreen();
+});
+window.addEventListener('pagehide', () => {
+  if (leaving) return;
+  leaving = true;
+  document.body.hidden = true;
+  if (!navigator.sendBeacon?.(signOutPath)) {
+    fetch(signOutPath, { method: 'POST', keepalive: true }).catch(() => {});
+  }
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.replace(signInPage);
+});
+
 filters.addEventListener('submit', event => { event.preventDefault(); load(); });
 filters.elements.status.addEventListener('change', load);
 retry.addEventListener('click', load);
@@ -223,8 +262,10 @@ byId('admin-sign-out').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    await request('/api/super-admin/signout', {});
-    location.replace('/?super-admin=1');
+    await request(signOutPath, {});
+    leaving = true;
+    document.body.hidden = true;
+    location.replace(signInPage);
   } catch (error) {
     errorLine.textContent = error.message;
     errorLine.hidden = false;
@@ -232,4 +273,4 @@ byId('admin-sign-out').addEventListener('click', async event => {
   }
 });
 
-load();
+showScreen();

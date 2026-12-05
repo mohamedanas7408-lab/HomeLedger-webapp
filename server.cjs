@@ -84,11 +84,32 @@ const stores = Object.entries(recordTables).map(([table, { links = {}, amounts =
   };
 });
 const digest = value => createHash('sha256').update(value).digest('hex');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS customer_avatars (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+    mime TEXT NOT NULL, image BLOB NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS lease_agreements (
+    workspace_id TEXT NOT NULL, lease_id TEXT NOT NULL, mime TEXT NOT NULL, image BLOB NOT NULL,
+    PRIMARY KEY (workspace_id, lease_id),
+    FOREIGN KEY (workspace_id, lease_id) REFERENCES leases(workspace_id, id)
+  ) STRICT;
+`);
+const readAvatar = db.prepare('SELECT mime, image FROM customer_avatars WHERE workspace_id = ?');
+const saveAvatar = db.prepare(`INSERT INTO customer_avatars VALUES (?, ?, ?)
+  ON CONFLICT(workspace_id) DO UPDATE SET mime = excluded.mime, image = excluded.image`);
+const readAgreement = db.prepare('SELECT mime, image FROM lease_agreements WHERE workspace_id = ? AND lease_id = ?');
+const listAgreementIds = db.prepare('SELECT lease_id FROM lease_agreements WHERE workspace_id = ?');
+const findLease = db.prepare('SELECT id FROM leases WHERE workspace_id = ? AND id = ?');
+const saveAgreement = db.prepare(`INSERT INTO lease_agreements VALUES (?, ?, ?, ?)
+  ON CONFLICT(workspace_id, lease_id) DO UPDATE SET mime = excluded.mime, image = excluded.image`);
+const maxImageBytes = 5 * 1024 * 1024;
+const maxImageRequestBytes = 4 * Math.ceil(maxImageBytes / 3) + 4096;
 const sessionDuration = 60 * 60 * 12;
 const secureCookie = process.env.HOMELEDGER_SECURE_COOKIE === '1';
 const customerCookie = 'homeledger_auth';
 const adminCookie = 'homeledger_admin_auth';
-const cookie = (name, token, age) => `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${secureCookie ? '; Secure' : ''}`;
+const cookie = (name, token, age) => `${name}=${token}; Path=/; HttpOnly; SameSite=Lax${age === undefined ? '' : `; Max-Age=${age}`}${secureCookie ? '; Secure' : ''}`;
 const authAttempts = new Map();
 
 function failure(status, message) {
@@ -100,7 +121,7 @@ function json(response, status, data, headers = {}) {
   response.end(JSON.stringify(data));
 }
 
-async function body(request) {
+async function body(request, limit = 1024 * 1024) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
     throw failure(415, 'Send a JSON request.');
   }
@@ -108,7 +129,7 @@ async function body(request) {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 1024 * 1024) throw failure(413, 'The request is too large.');
+    if (size > limit) throw failure(413, 'The request is too large.');
     chunks.push(chunk);
   }
   try {
@@ -118,6 +139,37 @@ async function body(request) {
   } catch {
     throw failure(400, 'Send a valid JSON object.');
   }
+}
+
+function uploadedImage(value) {
+  if (typeof value !== 'string') throw failure(400, 'Choose a JPG, PNG or WebP image.');
+  const comma = value.indexOf(',');
+  const match = comma < 0 ? null : /^data:(image\/(?:jpeg|png|webp));base64$/.exec(value.slice(0, comma));
+  if (!match) throw failure(400, 'Choose a JPG, PNG or WebP image.');
+  const encoded = value.slice(comma + 1);
+  const image = Buffer.from(encoded, 'base64');
+  if (image.length > maxImageBytes) throw failure(413, 'Image must be 5 MB or smaller.');
+  const mime = match[1];
+  const valid = {
+    'image/jpeg': image.subarray(0, 3).toString('hex') === 'ffd8ff',
+    'image/png': image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a',
+    'image/webp': image.toString('ascii', 0, 4) === 'RIFF' && image.toString('ascii', 8, 12) === 'WEBP',
+  };
+  if (!valid[mime] || image.toString('base64') !== encoded) {
+    throw failure(400, 'Choose a JPG, PNG or WebP image.');
+  }
+  return { mime, image };
+}
+
+function sendImage(response, record) {
+  if (!record) throw failure(404, 'Image unavailable.');
+  response.writeHead(200, {
+    'Content-Type': record.mime,
+    'Content-Length': record.image.length,
+    'Cache-Control': 'private, no-store',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  });
+  response.end(record.image);
 }
 
 function authRateLimit(request) {
@@ -174,17 +226,20 @@ async function authenticate(request, response, signUp) {
     account = findWorkspace.get(email);
   }
   if (account.status !== 'active') throw failure(403, 'This account is suspended.');
-  if (!signUp && input.mode === 'super-admin' && account.role !== 'super_admin') {
-    throw failure(403, 'Super Admin access required.');
+  if (!signUp) {
+    const expectedRole = input.mode === 'super-admin' ? 'super_admin' : 'customer';
+    if (account.role !== expectedRole) {
+      throw failure(403, expectedRole === 'super_admin' ? 'Super Admin access required.' : 'Customer account required.');
+    }
   }
   const token = randomBytes(32).toString('hex');
   const now = Date.now();
   const name = account.role === 'super_admin' ? adminCookie : customerCookie;
   const oldSession = currentSession(request, account.role);
   const legacyAdmin = account.role === 'customer' ? currentSession(request, 'super_admin') : undefined;
-  const cookies = [cookie(name, token, sessionDuration)];
+  const cookies = [cookie(name, token, account.role === 'customer' ? sessionDuration : undefined)];
   if (legacyAdmin?.cookieName === customerCookie) {
-    cookies.push(cookie(adminCookie, sessionToken(request, customerCookie), sessionDuration));
+    cookies.push(cookie(adminCookie, sessionToken(request, customerCookie)));
   } else if (oldSession?.cookieName === customerCookie && account.role === 'super_admin') {
     cookies.push(cookie(customerCookie, '', 0));
   }
@@ -328,15 +383,40 @@ async function api(request, response, path) {
   if (path === '/api/customer-profile') {
     if (request.method === 'GET') return json(response, 200, readCustomerProfile.get(session.workspace_id));
     if (request.method === 'POST') {
-      const input = await body(request);
+      const input = await body(request, maxImageRequestBytes);
       const current = requireRole(request, 'customer');
       const name = profileName(input.name);
       const workspace = profileName(input.workspace);
       if (!name || !workspace) throw failure(400, 'Enter your name and workspace name.');
-      if (!saveCustomerProfile.run(name, workspace, current.workspace_id).changes) {
-        throw failure(401, 'Sign in to HomeLedger.');
+      const avatar = input.avatar === undefined ? undefined : uploadedImage(input.avatar);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (!saveCustomerProfile.run(name, workspace, current.workspace_id).changes) {
+          throw failure(401, 'Sign in to HomeLedger.');
+        }
+        if (avatar) saveAvatar.run(current.workspace_id, avatar.mime, avatar.image);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
       }
       return json(response, 200, { name, workspace });
+    }
+  }
+  if (path === '/api/customer-profile/avatar' && request.method === 'GET') {
+    return sendImage(response, readAvatar.get(session.workspace_id));
+  }
+  const agreement = path.match(/^\/api\/properties\/leases\/([a-f0-9-]{36})\/agreement$/);
+  if (agreement) {
+    const leaseId = agreement[1];
+    if (request.method === 'GET') return sendImage(response, readAgreement.get(session.workspace_id, leaseId));
+    if (request.method === 'POST') {
+      const { image } = await body(request, maxImageRequestBytes);
+      const current = requireRole(request, 'customer');
+      if (!findLease.get(current.workspace_id, leaseId)) throw failure(404, 'Lease unavailable.');
+      const upload = uploadedImage(image);
+      saveAgreement.run(current.workspace_id, leaseId, upload.mime, upload.image);
+      return json(response, 200, {});
     }
   }
   if (path === '/api/property-import' && request.method === 'POST') {
@@ -344,7 +424,11 @@ async function api(request, response, path) {
     return json(response, 200, importWorkspace(requireRole(request, 'customer').workspace_id, snapshot));
   }
   if (path === '/api/properties') {
-    if (request.method === 'GET') return json(response, 200, readWorkspace(session.workspace_id));
+    if (request.method === 'GET') {
+      const data = readWorkspace(session.workspace_id);
+      const agreementLeaseIds = listAgreementIds.all(session.workspace_id).map(row => row.lease_id);
+      return json(response, 200, { ...data, agreementLeaseIds });
+    }
     if (request.method === 'POST') {
       const input = await body(request);
       return json(response, 200, writeCommand(requireRole(request, 'customer').workspace_id, input));
