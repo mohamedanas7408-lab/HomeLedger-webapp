@@ -6,9 +6,15 @@
 <meta name="theme-color" content="#f6f5fc">
 <meta name="description" content="Record household income and expenses and review monthly reports in rupees.">
 <title>HomeLedger | Household accounts</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
+<script defer src="language.js"></script>
 <script defer src="reports.js"></script>
 <script defer src="auth.js"></script>
+<script defer src="receipt.js"></script>
+<script defer src="receipt-files.js"></script>
+<script defer src="maintenance.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -42,7 +48,10 @@
 </div>
 </div>
 <section class="auth-card">
-<div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span>HomeLedger</div>
+<div class="auth-header">
+<div class="brand"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span><span class="brand-name">HomeLedger</span></div>
+<button class="button secondary" type="button" data-language lang="ta">தமிழ்</button>
+</div>
 <div class="auth-modes" role="group" aria-label="Account action">
 <button class="button secondary" type="button" data-auth-mode="signin" aria-pressed="true">Sign in</button>
 <button class="button secondary" type="button" data-auth-mode="signup" aria-pressed="false">Sign up</button>
@@ -60,33 +69,67 @@
 </main>
 <div class="layout" id="ledger-app" hidden>
 <header class="site-header"><div class="header-inner">
-<a class="brand" href="#overview"><span class="brand-mark"><svg><use href="#home"/></svg></span>HomeLedger</a>
+<a class="brand" href="#overview"><span class="brand-mark"><svg aria-hidden="true"><use href="#home"/></svg></span><span class="brand-name">HomeLedger</span></a>
 <nav aria-label="Main navigation">
 <a href="#overview" data-page="overview"><svg><use href="#grid"/></svg><span>Overview</span></a>
 <a href="#transactions" data-page="transactions"><svg><use href="#ledger"/></svg><span>Transactions</span></a>
 <a href="#reports" data-page="reports"><svg><use href="#chart"/></svg><span>Monthly reports</span></a>
 </nav>
 <div class="header-actions">
-<button class="button primary add header-add"><svg aria-hidden="true"><use href="#plus"/></svg> Add transaction</button>
+<button class="button secondary" type="button" data-language lang="ta">தமிழ்</button>
+<button class="button primary add header-add"><svg aria-hidden="true"><use href="#plus"/></svg><span id="header-add-label">Add transaction</span></button>
 <button type="button" class="button secondary" id="sign-out">Sign out</button>
 </div>
 </div></header>
 <main>
 <div class="content">
-<section class="heading"><div><h1 id="page-title">Overview</h1><p id="page-description">Track your household income and expenses.</p></div><label class="month" for="month"><svg aria-hidden="true"><use href="#calendar"/></svg><span>Report month</span><input id="month" type="month" aria-label="Report month"></label></section>
+<div class="ledger-toolbar">
+<label for="ledger-select"><span>Ledgers Category</span><select id="ledger-select">
+<option value="home">Home</option><option value="office">Office</option><option value="rental">Property</option>
+</select></label>
+<div id="ledger-subcategories" class="ledger-subcategories" hidden>
+<div class="subcategory-field">
+<label id="subcategory-label" for="subcategory-toggle">Subcategory</label>
+<button type="button" class="choice-toggle" id="subcategory-toggle" aria-labelledby="subcategory-label subcategory-toggle" aria-controls="subcategory-choices" aria-expanded="false"></button>
+<ul class="custom-options choice-list" id="subcategory-choices" hidden></ul>
+</div>
+<button class="button secondary" id="add-subcategory" type="button" aria-controls="subcategory-form" aria-expanded="false">Add subcategory</button>
+</div>
+<a class="button secondary" href="#today" data-page="today"><svg aria-hidden="true"><use href="#calendar"/></svg><span>Today's spending</span></a>
+<a class="button secondary" href="#maintenance" data-page="maintenance" id="maintenance-link" hidden><svg aria-hidden="true"><use href="#ledger"/></svg><span>Maintenance Reports</span></a>
+</div>
+<form id="subcategory-form" class="subcategory-form" hidden>
+<label for="subcategory-name"><span>Subcategory name</span><input id="subcategory-name" required maxlength="40"></label>
+<button class="button primary" type="submit">Create account</button>
+<button class="button secondary" id="cancel-subcategory" type="button">Cancel</button>
+<p id="subcategory-error" class="error" role="alert" hidden></p>
+</form>
+<section class="heading"><div><h1 id="page-title">Overview</h1><p id="page-description">Track your household income and expenses.</p></div><label class="month" id="month-field" for="month"><svg aria-hidden="true"><use href="#calendar"/></svg><span>Report month</span><input id="month" type="month" aria-label="Report month"></label></section>
 <section id="summary" class="summary" aria-label="Monthly totals"></section>
+<section id="today-summary" class="today-summary stat expense" aria-labelledby="today-label" hidden>
+<div class="stat-line"><span id="today-label">Total spent today</span><span class="stat-icon"><svg aria-hidden="true"><use href="#expense"/></svg></span></div>
+<strong id="today-amount"></strong>
+</section>
 <div id="analytics" class="analytics">
 <section class="panel flow-panel"><div class="panel-head"><div><h2>Cash flow</h2><p>Income and expenses by date</p></div><div class="legend"><span><i></i> Income</span><span><i></i> Expenses</span></div></div><div id="flow"></div></section>
 <section class="panel spending-panel"><div class="panel-head"><div><h2>Spending by category</h2></div></div><p id="spending-highlight" hidden></p><div id="spending"></div></section>
 </div>
 <section id="ledger-panel" class="panel ledger">
-<div class="panel-head"><div><h2 id="ledger-title">Recent transactions</h2><p id="ledger-detail"></p></div><a id="view-all" class="button secondary" href="#transactions">View all</a><div id="exports" class="report-downloads" role="group" aria-label="Download monthly report" hidden>
+<div class="panel-head"><div><h2 id="ledger-title">Recent transactions</h2><p id="ledger-detail"></p></div><a id="view-all" class="button secondary" href="#transactions">View all</a><div id="report-downloads" class="report-downloads" role="group" aria-label="Download monthly report" hidden>
 <button class="button secondary" type="button" data-format="pdf" aria-label="Download PDF"><svg aria-hidden="true"><use href="#download"/></svg> PDF</button>
 <button class="button secondary" type="button" data-format="csv" aria-label="Download CSV"><svg aria-hidden="true"><use href="#download"/></svg> CSV</button>
 <button class="button secondary" type="button" data-format="xlsx" aria-label="Download Excel"><svg aria-hidden="true"><use href="#download"/></svg> Excel</button>
 </div></div>
 <div id="filters" class="filters" hidden><input type="search" id="search" placeholder="Search entries" aria-label="Search transactions"><select id="filter-type" aria-label="Transaction type"><option value="">All types</option><option value="income">Income</option><option value="expense">Expenses</option></select></div>
 <div id="records"></div>
+</section>
+<section id="maintenance" class="panel" aria-label="Maintenance Reports" hidden>
+<div class="panel-head maintenance-tools">
+<label for="maintenance-house"><span>Property</span><select id="maintenance-house"></select></label>
+<button class="button primary" id="new-maintenance-report" type="button"><svg aria-hidden="true"><use href="#plus"/></svg><span>New Maintenance Report</span></button>
+<button class="button secondary" id="download-maintenance-reports" type="button" disabled>Download all reports as PDF</button>
+</div>
+<div id="maintenance-records"></div>
 </section>
 </div>
 </main>
@@ -103,11 +146,39 @@
 </div>
 <label>Amount (₹)<input name="amount" type="number" min="0.01" max="999999999.99" step="0.01" required placeholder="0.00"></label>
 <label>Date<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
-<div class="form-choice">
+<label>Time<input name="time" type="time"></label>
+<div class="form-choice full">
 <div class="form-choice-heading"><label for="category-toggle">Category</label><button type="button" class="button secondary" id="add-category" aria-label="Add category">Add</button></div>
 <select name="category" hidden></select>
 <button type="button" class="choice-toggle" id="category-toggle" aria-controls="category-choices" aria-expanded="false">Groceries</button>
 <ul id="category-choices" class="custom-options choice-list" aria-label="Transaction categories" hidden></ul>
+</div>
+<div class="quantity-field full" id="weight-field">
+<label for="quantity">Quantity</label>
+<input id="quantity" name="weight" type="number" min="0.001" step="0.001" inputmode="decimal">
+<select name="quantityUnit" aria-label="Unit">
+<optgroup label="Weight">
+<option value="kg" translate="no">kg</option>
+<option value="g" translate="no">g</option>
+</optgroup>
+<optgroup label="Volume">
+<option value="ltr" translate="no">ltr</option>
+<option value="ml" translate="no">ml</option>
+</optgroup>
+<optgroup label="Count and packaging">
+<option value="pc">Piece (pc)</option>
+<option value="pair">Pair</option>
+<option value="dozen">Dozen</option>
+<option value="pack">Pack</option>
+<option value="packet">Packet</option>
+<option value="box">Box</option>
+<option value="bottle">Bottle</option>
+<option value="can">Can</option>
+<option value="jar">Jar</option>
+<option value="bag">Bag</option>
+<option value="bunch">Bunch</option>
+</optgroup>
+</select>
 </div>
 <fieldset class="full option-editor" id="option-editor" hidden>
 <legend id="option-title"></legend>
@@ -119,11 +190,38 @@
 <button type="button" class="button primary" id="save-option">Save option</button>
 </fieldset>
 <label class="full">Description <input name="note" maxlength="120" placeholder="e.g. Weekly groceries"></label>
+<label id="receipt-field" class="full">Attach receipt images or PDFs<input name="receipt" type="file" accept="image/*,.pdf,application/pdf" multiple></label>
+<p class="full receipt-status" id="saved-receipt" hidden></p>
+<p class="full receipt-status" id="receipt-status" role="status" hidden></p>
 </div>
 <p class="error" id="form-error" role="alert" hidden></p>
 <div class="dialog-actions"><button type="button" class="button secondary close">Cancel</button><button class="button primary" type="submit">Save transaction</button></div>
 </form>
 </dialog>
+<dialog id="maintenance-editor" aria-labelledby="maintenance-form-title">
+<form id="maintenance-form">
+<div class="dialog-head"><h2 id="maintenance-form-title">New Maintenance Report</h2><button type="button" class="icon-button maintenance-close" aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+<div class="form-grid">
+<label>Property<select name="property" required></select></label>
+<label>Reported date<input name="reportedDate" type="date" min="1900-01-01" max="9999-12-31" required></label>
+<label class="full">Report title<input name="title" type="text" maxlength="120" required></label>
+<label>Category<select name="category" required></select></label>
+<label>Status<select name="status" required></select></label>
+<label class="full">Description<textarea name="description" rows="3" maxlength="2000" required></textarea></label>
+<label class="full">Next action<textarea name="nextAction" rows="2" maxlength="1000" required></textarea></label>
+<label class="full">Repair cost (₹, optional)<input name="repairCost" type="number" min="0" max="999999999.99" step="0.01" placeholder="Pending"></label>
+<label class="full">Photo (optional)<input name="photo" type="file" accept="image/*"></label>
+<img class="maintenance-photo full" id="maintenance-photo" alt="Maintenance photo" hidden>
+<label class="full">Link existing paid expense<select name="expense"></select></label>
+<p class="full receipt-status" id="maintenance-recorded-expenses" hidden></p>
+</div>
+<p class="error" id="maintenance-error" role="alert" hidden></p>
+<div class="dialog-actions"><button type="button" class="button secondary maintenance-close">Cancel</button><button class="button primary" type="submit">Save report</button></div>
+</form>
+</dialog>
+<div class="toast undo-delete" id="undo-delete" hidden>
+<span role="status" id="undo-message"></span><button type="button" class="button secondary" id="undo-button">Undo</button>
+</div>
 <p class="toast" id="notice" role="status" hidden></p>
 </body>
 </html>

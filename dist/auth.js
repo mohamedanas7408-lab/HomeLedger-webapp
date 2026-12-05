@@ -42,15 +42,23 @@ authPage.hidden = Boolean(ledgerAccount);
 document.getElementById('ledger-app').hidden = !ledgerAccount;
 
 function showAuthError(message) {
-  authError.textContent = message;
+  authError.textContent = t(message);
   authError.hidden = false;
 }
+
+document.addEventListener('ledgerlanguagechange', () => {
+  authTitle.textContent = t(signingUp ? 'Sign up' : 'Sign in');
+  authSubmit.textContent = authSubmit.disabled
+    ? t(signingUp ? 'Creating account…' : 'Signing in…')
+    : authTitle.textContent;
+  authError.hidden = true;
+});
 
 for (const button of authModes) {
   button.addEventListener('click', () => {
     signingUp = button.dataset.authMode === 'signup';
     for (const option of authModes) option.setAttribute('aria-pressed', String(option === button));
-    authTitle.textContent = authSubmit.textContent = signingUp ? 'Sign up' : 'Sign in';
+    authTitle.textContent = authSubmit.textContent = t(signingUp ? 'Sign up' : 'Sign in');
     authPassword.autocomplete = signingUp ? 'new-password' : 'current-password';
     authPassword.minLength = signingUp ? 8 : 0;
     authPassword.value = '';
@@ -76,7 +84,7 @@ authForm.addEventListener('submit', async event => {
   }
 
   authSubmit.disabled = true;
-  authSubmit.textContent = signingUp ? 'Creating account…' : 'Signing in…';
+  authSubmit.textContent = t(signingUp ? 'Creating account…' : 'Signing in…');
   for (const button of authModes) button.disabled = true;
 
   try {
@@ -106,7 +114,7 @@ authForm.addEventListener('submit', async event => {
     return;
   } finally {
     authSubmit.disabled = false;
-    authSubmit.textContent = signingUp ? 'Sign up' : 'Sign in';
+    authSubmit.textContent = t(signingUp ? 'Sign up' : 'Sign in');
     for (const button of authModes) button.disabled = false;
   }
   window.location.reload();

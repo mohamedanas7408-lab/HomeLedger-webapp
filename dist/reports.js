@@ -1,33 +1,35 @@
 'use strict';
 
-const reportColumns = ['Date', 'Type', 'Category', 'Description', 'Amount (INR)'];
+const reportColumns = ['Date', 'Type', 'Category', 'Description', 'Amount (INR)', 'Time', 'Quantity', 'Unit'];
 const reportEncoder = new TextEncoder();
 const reportMoney = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function reportTotals(report) {
   const { income, expense } = report.totals;
-  return [['Total income', income], ['Total expenses', expense], ['Net balance', income - expense]];
+  return [[t('Total income'), income], [t('Total expenses'), expense], [t('Net balance'), income - expense]];
 }
 
-function reportEntry(row) {
-  return [row.date, row.section || (row.type === 'income' ? 'Income' : 'Expense'), row.category, row.note, row.amount / 100];
+function reportEntry(row, report) {
+  const type = report.types?.[row.type] ?? (row.type === 'income' ? 'Income' : 'Expense');
+  return [row.date, row.section || t(type), t(row.category), row.note, row.amount / 100, row.time ?? '',
+    row.weight ?? '', row.weight == null ? '' : entryQuantityUnit(row)];
 }
 
-function csvCell(value) {
-  if (typeof value === 'number') return value.toFixed(2);
+function csvCell(value, index) {
+  if (typeof value === 'number') return index === 6 ? String(value) : value.toFixed(2);
   const safe = /^[\s\uFEFF]*[=+@-]/.test(value) || /^[\t\r\n]/.test(value) ? "'" + value : value;
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
 function monthlyCsv(report) {
   const lines = [
-    reportColumns,
-    ...report.rows.map(reportEntry),
+    reportColumns.map(label => t(label)),
+    ...report.rows.map(row => reportEntry(row, report)),
     [],
     ...reportTotals(report).map(([label, value]) => ['', label, '', '', value / 100]),
     [],
-    ['', 'Expense category', '', '', 'Amount (INR)'],
-    ...report.spending.map(([label, value]) => ['', label, '', '', value / 100]),
+    ['', t('Expense category'), '', '', t('Amount (INR)')],
+    ...report.spending.map(([label, value]) => ['', t(label), '', '', value / 100]),
   ];
   return new Blob(['\uFEFF', lines.map(line => line.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
 }
@@ -46,7 +48,7 @@ function spreadsheetSheet(rows, widths, headings, { dateColumn = false, filter =
   const contents = rows.map((row, i) => {
     const cells = row.map((value, j) => {
       const ref = String.fromCharCode(65 + j) + (i + 1);
-      if (typeof value === 'number') return '<c r="' + ref + '" s="2"><v>' + value + '</v></c>';
+      if (typeof value === 'number') return '<c r="' + ref + '"' + (dateColumn && j === 6 ? '' : ' s="2"') + '><v>' + value + '</v></c>';
       if (dateColumn && i > 0 && j === 0) {
         const serial = Date.parse(value + 'T00:00:00Z') / 86400000 + 25569;
         const corrected = serial < 61 ? serial - 1 : serial;
@@ -58,7 +60,7 @@ function spreadsheetSheet(rows, widths, headings, { dateColumn = false, filter =
     return '<row r="' + (i + 1) + '">' + cells + '</row>';
   }).join('');
   const views = filter ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
-  const autoFilter = filter && rows.length > 1 ? '<autoFilter ref="A1:E' + rows.length + '"/>' : '';
+  const autoFilter = filter && rows.length > 1 ? '<autoFilter ref="A1:' + String.fromCharCode(64 + widths.length) + rows.length + '"/>' : '';
   return '<worksheet xmlns="' + spreadsheetNS + '">' + views + '<cols>' + columns + '</cols><sheetData>' + contents + '</sheetData>' + autoFilter + '</worksheet>';
 }
 
@@ -133,13 +135,13 @@ function monthlyExcel(report) {
     ['rId1', 'worksheet', 'worksheets/sheet1.xml'], ['rId2', 'worksheet', 'worksheets/sheet2.xml'], ['rId3', 'styles', 'styles.xml'],
   ].map(([id, type, target]) => '<Relationship Id="' + id + '" Type="' + relationshipNS + '/' + type + '" Target="' + target + '"/>').join('');
   const summary = [
-    ['HomeLedger monthly report', report.title],
+    [t('HomeLedger monthly report'), report.title],
     [],
-    ['Summary', 'Amount (INR)'],
+    [t('Summary'), t('Amount (INR)')],
     ...reportTotals(report).map(([label, value]) => [label, value / 100]),
     [],
-    ['Expense category', 'Amount (INR)'],
-    ...report.spending.map(([label, value]) => [label, value / 100]),
+    [t('Expense category'), t('Amount (INR)')],
+    ...report.spending.map(([label, value]) => [t(label), value / 100]),
   ];
 
   return storedZip({
@@ -149,7 +151,7 @@ function monthlyExcel(report) {
     'xl/_rels/workbook.xml.rels': '<Relationships xmlns="' + packageNS + '/relationships">' + relationships + '</Relationships>',
     'xl/styles.xml': '<styleSheet xmlns="' + spreadsheetNS + '"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF0EAFB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
     'xl/worksheets/sheet1.xml': spreadsheetSheet(summary, [36, 24], [0, 2, 7]),
-    'xl/worksheets/sheet2.xml': spreadsheetSheet([reportColumns, ...report.rows.map(reportEntry)], [14, 13, 20, 58, 19], [0], { dateColumn: true, filter: true }),
+    'xl/worksheets/sheet2.xml': spreadsheetSheet([reportColumns.map(label => t(label)), ...report.rows.map(row => reportEntry(row, report))], [14, 19, 28, 58, 19, 12, 17, 12], [0], { dateColumn: true, filter: true }),
   });
 }
 
@@ -163,8 +165,8 @@ function canvasText(ctx, value, x, y, { size = 10, bold = false, color = pdfColo
   ctx.fillText(value, x, y);
 }
 
-function wrapPdfText(ctx, value, maxWidth) {
-  ctx.font = '400 9px system-ui, sans-serif';
+function wrapPdfText(ctx, value, maxWidth, size = 9) {
+  ctx.font = '400 ' + size + 'px system-ui, sans-serif';
   const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
   return value.split(/\r\n|\n|\r/).flatMap(paragraph => {
     const units = segmenter ? Array.from(segmenter.segment(paragraph), item => item.segment) : Array.from(paragraph);
@@ -179,6 +181,71 @@ function wrapPdfText(ctx, value, maxWidth) {
     }
     return [...lines, current];
   });
+}
+
+function pdfPageImage(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PDF page could not be rendered')), 'image/jpeg', 0.94);
+  });
+}
+
+async function maintenancePdf(reports) {
+  const { width, height, margin } = pdfSize;
+  const contentWidth = width - 2 * margin;
+  const bottom = height - margin - 20;
+  const canvas = document.createElement('canvas');
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  const images = [];
+  let cursor;
+
+  function startPage() {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = pdfColors.purple;
+    ctx.fillRect(0, 0, width, 5);
+    canvasText(ctx, 'HomeLedger', margin, 44, { size: 12, bold: true, color: pdfColors.purple });
+    canvasText(ctx, t('Maintenance Report'), margin, 75, { size: 24, bold: true });
+    canvasText(ctx, t('Page') + ' ' + (images.length + 1), width - margin, height - 26, { align: 'right' });
+    cursor = 108;
+  }
+
+  async function makeRoom(space) {
+    if (cursor + space <= bottom) return;
+    images.push(await pdfPageImage(canvas));
+    startPage();
+  }
+
+  for await (const { fields, photo } of reports) {
+    startPage();
+    for (const [label, value] of fields) {
+      await makeRoom(32);
+      canvasText(ctx, t(label), margin, cursor, { size: 11, bold: true, color: pdfColors.purple });
+      cursor += 16;
+      for (const line of wrapPdfText(ctx, value, contentWidth, 11)) {
+        await makeRoom(15);
+        canvasText(ctx, line, margin, cursor, { size: 11 });
+        cursor += 15;
+      }
+      cursor += 12;
+    }
+    if (photo) {
+      const bitmap = await createImageBitmap(photo);
+      try {
+        const scale = Math.min(contentWidth / bitmap.width, (bottom - 128) / bitmap.height, 1);
+        const photoHeight = bitmap.height * scale;
+        await makeRoom(photoHeight + 20);
+        canvasText(ctx, t('Maintenance photo'), margin, cursor, { size: 11, bold: true, color: pdfColors.purple });
+        ctx.drawImage(bitmap, margin, cursor + 14, bitmap.width * scale, photoHeight);
+      } finally {
+        bitmap.close();
+      }
+    }
+    images.push(await pdfPageImage(canvas));
+  }
+  return imagePdf(images, canvas.width, canvas.height);
 }
 
 async function monthlyPdf(report) {
@@ -201,8 +268,8 @@ async function monthlyPdf(report) {
     ctx.fillStyle = pdfColors.purple;
     ctx.fillRect(0, 0, width, 5);
     canvasText(ctx, 'HomeLedger', margin, 44, { size: 12, bold: true, color: pdfColors.purple });
-    canvasText(ctx, 'Monthly report', margin, 75, { size: 26, bold: true });
-    canvasText(ctx, report.title + '  ·  Indian rupees (INR)', margin, 95, { color: pdfColors.muted });
+    canvasText(ctx, t('Monthly report'), margin, 75, { size: 26, bold: true });
+    canvasText(ctx, report.title + '  ·  ' + t('Indian rupees (INR)'), margin, 95, { color: pdfColors.muted });
     cursor = 119;
   }
 
@@ -210,20 +277,17 @@ async function monthlyPdf(report) {
     ctx.fillStyle = pdfColors.line;
     ctx.fillRect(margin, height - 42, contentWidth, 1);
     canvasText(ctx, 'HomeLedger  ·  ' + report.title, margin, height - 26, { size: 9, color: pdfColors.muted });
-    canvasText(ctx, 'Page ' + (images.length + 1), right, height - 26, { size: 9, align: 'right', color: pdfColors.muted });
-    const image = await new Promise((resolve, reject) => {
-      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PDF page could not be rendered')), 'image/jpeg', 0.94);
-    });
-    images.push(image);
+    canvasText(ctx, t('Page') + ' ' + (images.length + 1), right, height - 26, { size: 9, align: 'right', color: pdfColors.muted });
+    images.push(await pdfPageImage(canvas));
   }
 
   function ledgerHeader() {
-    canvasText(ctx, 'Transactions', margin, cursor + 12, { size: 13, bold: true });
+    canvasText(ctx, t('Transactions'), margin, cursor + 12, { size: 13, bold: true });
     cursor += 21;
     ctx.fillStyle = pdfColors.pale;
     ctx.fillRect(margin, cursor, contentWidth, 24);
     const positions = [margin + 8, margin + 79, margin + 139, margin + 234, right - 8];
-    reportColumns.forEach((label, index) => {
+    reportColumns.slice(0, 5).map(label => t(label)).forEach((label, index) => {
       canvasText(ctx, label, positions[index], cursor + 15, { size: 9, bold: true, align: index === 4 ? 'right' : 'left' });
     });
     cursor += 24;
@@ -240,21 +304,21 @@ async function monthlyPdf(report) {
     canvasText(ctx, reportMoney.format(value / 100), x + 9, cursor + 39, { size: 16, bold: true });
   });
   cursor += 76;
-  canvasText(ctx, 'Spending by category', margin, cursor + 12, { size: 13, bold: true });
+  canvasText(ctx, t('Spending by category'), margin, cursor + 12, { size: 13, bold: true });
   cursor += 23;
 
   if (!report.spending.length) {
-    canvasText(ctx, 'No expenses this month', margin, cursor + 11, { color: pdfColors.muted });
+    canvasText(ctx, t('No expenses this month'), margin, cursor + 11, { color: pdfColors.muted });
     cursor += 21;
   }
   for (const [label, value] of report.spending) {
     if (cursor + 22 > height - 52) {
       await finishPage();
       pageHeader();
-      canvasText(ctx, 'Spending by category', margin, cursor + 12, { size: 13, bold: true });
+      canvasText(ctx, t('Spending by category'), margin, cursor + 12, { size: 13, bold: true });
       cursor += 23;
     }
-    canvasText(ctx, label, margin + 8, cursor + 14);
+    canvasText(ctx, t(label), margin + 8, cursor + 14);
     canvasText(ctx, reportMoney.format(value / 100), right - 8, cursor + 14, { align: 'right' });
     cursor += 20;
   }
@@ -264,19 +328,25 @@ async function monthlyPdf(report) {
     pageHeader();
   }
   let positions = ledgerHeader();
-  if (!report.rows.length) canvasText(ctx, 'No transactions this month', margin + 8, cursor + 17, { color: pdfColors.muted });
+  if (!report.rows.length) canvasText(ctx, t('No transactions this month'), margin + 8, cursor + 17, { color: pdfColors.muted });
 
   for (const row of report.rows) {
-    const [date, type, category, note, amount] = reportEntry(row);
+    const [date, type, category, note, amount, time, quantity, unit] = reportEntry(row, report);
+    const dateLines = time ? [date, time] : [date];
+    const typeLines = wrapPdfText(ctx, type, positions[2] - positions[1] - 5);
+    const categoryLines = wrapPdfText(ctx, category, positions[3] - positions[2] - 5);
     const noteLines = wrapPdfText(ctx, note, contentWidth - 346);
-    const rowHeight = Math.max(22, noteLines.length * 13 + 8);
+    if (quantity !== '') noteLines.push(quantity + ' ' + t(unit));
+    const textColumns = [dateLines, typeLines, categoryLines, noteLines];
+    const rowHeight = Math.max(22, ...textColumns.map(lines => lines.length * 13 + 8));
     if (cursor + rowHeight > height - 52) {
       await finishPage();
       pageHeader();
       positions = ledgerHeader();
     }
-    [date, type, category].forEach((value, i) => canvasText(ctx, value, positions[i], cursor + 14, { size: 9 }));
-    noteLines.forEach((line, index) => canvasText(ctx, line, positions[3], cursor + 14 + index * 13, { size: 9 }));
+    textColumns.forEach((lines, column) => {
+      lines.forEach((line, index) => canvasText(ctx, line, positions[column], cursor + 14 + index * 13, { size: 9 }));
+    });
     canvasText(ctx, reportMoney.format(amount), positions[4], cursor + 14, { size: 9, align: 'right' });
     ctx.fillStyle = pdfColors.line;
     ctx.fillRect(margin, cursor + rowHeight, contentWidth, 1);
@@ -324,12 +394,19 @@ function imagePdf(images, imageWidth, imageHeight) {
 }
 
 async function downloadMonthlyReport(type, report) {
-  const formats = { csv: monthlyCsv, pdf: monthlyPdf, xlsx: monthlyExcel };
+  const formats = { csv: monthlyCsv, pdf: monthlyPdfWithReceipts, xlsx: monthlyExcel };
   const blob = await formats[type](report);
+  const ledger = { office: 'office', rental: 'property' }[report.ledger];
+  const account = report.subcategory?.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const filename = ['homeledger', ledger, account, report.month].filter(Boolean).join('-');
+  downloadBlob(blob, filename + '.' + type);
+}
+
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const download = document.createElement('a');
   download.href = url;
-  download.download = 'homeledger-' + report.month + '.' + type;
+  download.download = filename;
   document.body.append(download);
   download.click();
   download.remove();
