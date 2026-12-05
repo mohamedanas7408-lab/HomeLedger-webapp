@@ -98,12 +98,42 @@ if (serverBootstrap) {
   authForm.hidden = false;
   document.getElementById('other-sign-in').hidden = !adminSignIn;
   if (!adminSignIn) {
+    const canOpenAdminSignIn = () => !authPage.hidden && !signingUp;
+    const openAdminSignIn = () => location.assign('/?super-admin=1');
     document.addEventListener('keydown', event => {
-      if (authPage.hidden || signingUp || event.defaultPrevented || event.repeat
+      if (!canOpenAdminSignIn() || event.defaultPrevented || event.repeat
           || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey
           || event.key.toLowerCase() !== 'a') return;
       event.preventDefault();
-      location.assign('/?super-admin=1');
+      openAdminSignIn();
+    });
+    const logo = authPage.querySelector('.auth-header .brand');
+    let touch;
+    let holdTimer;
+    function cancelHold() {
+      clearTimeout(holdTimer);
+      touch = undefined;
+    }
+    logo.addEventListener('pointerdown', event => {
+      if (event.pointerType !== 'touch' || !event.isPrimary || !canOpenAdminSignIn()) return;
+      cancelHold();
+      touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      holdTimer = setTimeout(() => {
+        cancelHold();
+        if (!document.hidden && canOpenAdminSignIn()) openAdminSignIn();
+      }, 2000);
+    });
+    logo.addEventListener('pointermove', event => {
+      if (touch?.id === event.pointerId
+          && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 12) cancelHold();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      logo.addEventListener(type, event => {
+        if (touch?.id === event.pointerId) cancelHold();
+      });
+    }
+    logo.addEventListener('contextmenu', event => {
+      if (touch) event.preventDefault();
     });
   }
 }

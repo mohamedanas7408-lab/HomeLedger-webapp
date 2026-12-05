@@ -2,9 +2,9 @@
 
 const scope = self.registration.scope;
 const cachePrefix = 'homeledger:' + scope + ':';
-const cacheName = cachePrefix + '22';
+const cacheName = cachePrefix + '23';
 const files = [
-  'styles.css?v=opening-forward', 'app.js?v=property', 'auth.js?v=22', 'language.js?v=profile-images', 'reports.js',
+  'styles.css?v=admin-shortcut', 'app.js?v=property', 'auth.js?v=23', 'language.js?v=profile-images', 'reports.js',
   'receipt.js', 'receipt-files.js', 'maintenance.js?v=property', 'property-data.js', 'property-workspace.js?v=3',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'ocr/tesseract.min.js', 'ocr/assets.js', 'pdf/pdf-lib.min.js',

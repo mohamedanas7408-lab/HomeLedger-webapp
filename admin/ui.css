@@ -129,6 +129,9 @@
 .admin-row-actions .button { min-height: 32px; padding: 5px 8px; font-size: .78rem; }
 .admin-shell .admin-row-actions .button:first-child { background: var(--surface); }
 #customer-details { width: min(540px, calc(100% - 24px)); }
+.admin-customer-profile { display: flex; flex-wrap: wrap; align-items: start; gap: 14px; }
+.admin-customer-profile .admin-account { flex: 1 1 250px; min-width: 0; }
+.admin-customer-avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
 .admin-customer-history { margin-top: 22px; }
 .admin-customer-history h3 { margin-bottom: 8px; }
 .admin-customer-history ul { margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }

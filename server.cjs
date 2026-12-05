@@ -96,6 +96,7 @@ db.exec(`
   ) STRICT;
 `);
 const readAvatar = db.prepare('SELECT mime, image FROM customer_avatars WHERE workspace_id = ?');
+const hasAvatar = db.prepare('SELECT 1 FROM customer_avatars WHERE workspace_id = ?');
 const saveAvatar = db.prepare(`INSERT INTO customer_avatars VALUES (?, ?, ?)
   ON CONFLICT(workspace_id) DO UPDATE SET mime = excluded.mime, image = excluded.image`);
 const readAgreement = db.prepare('SELECT mime, image FROM lease_agreements WHERE workspace_id = ? AND lease_id = ?');
@@ -457,11 +458,13 @@ async function adminApi(request, response, path) {
   if (path === '/api/super-admin/activity' && request.method === 'GET') {
     return json(response, 200, adminStore.activity());
   }
-  const customerPath = path.match(/^\/api\/super-admin\/customers\/([a-f0-9-]{36})$/);
+  const customerPath = path.match(/^\/api\/super-admin\/customers\/([a-f0-9-]{36})(\/avatar)?$/);
   if (customerPath && request.method === 'GET') {
-    const customer = adminStore.customer(customerPath[1]);
+    const [, id, avatarPath] = customerPath;
+    if (avatarPath) return sendImage(response, readAvatar.get(id));
+    const customer = adminStore.customer(id);
     if (!customer) throw failure(404, 'Customer account not found.');
-    return json(response, 200, customer);
+    return json(response, 200, { ...customer, hasAvatar: Boolean(hasAvatar.get(id)) });
   }
   const target = path.match(/^\/api\/super-admin\/customers\/([a-f0-9-]{36})\/status$/);
   if (target && request.method === 'POST') {

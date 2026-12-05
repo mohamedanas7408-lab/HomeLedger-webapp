@@ -90,9 +90,18 @@ async function showCustomerDetails(id) {
   detailsContent.replaceChildren(node('p', 'Loading…', 'admin-status'));
   detailsDialog.showModal();
   try {
-    const customer = await request('/api/super-admin/customers/' + id);
+    const path = '/api/super-admin/customers/' + id;
+    const customer = await request(path);
     if (!detailsDialog.open || version !== detailsVersion) return;
     const profile = node('dl', undefined, 'admin-account');
+    const profileHeader = node('div', undefined, 'admin-customer-profile');
+    if (customer.hasAvatar) {
+      const avatar = node('img', undefined, 'admin-customer-avatar');
+      avatar.alt = 'Profile photo';
+      avatar.src = path + '/avatar';
+      profileHeader.append(avatar);
+    }
+    profileHeader.append(profile);
     const timestamp = value => value ? timeFormat.format(new Date(value)) : '—';
     for (const [label, value] of [
       ['Name', customer.name], ['Email', customer.email], ['Workspace', customer.workspace],
@@ -113,7 +122,7 @@ async function showCustomerDetails(id) {
     } else {
       history.append(node('p', 'No status changes recorded.', 'admin-status'));
     }
-    detailsContent.replaceChildren(profile, history);
+    detailsContent.replaceChildren(profileHeader, history);
   } catch (error) {
     if (detailsDialog.open && version === detailsVersion) {
       detailsContent.replaceChildren(node('p', error.message, 'error'));
