@@ -2,7 +2,16 @@
   "name": "homeledger",
   "version": "1.0.0",
   "private": true,
-  "engines": { "node": "24.x" },
-  "scripts": { "start": "node server.cjs", "test": "node --test" },
-  "dependencies": { "pg": "^8.16.3" }
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "pg": "^8.16.3"
+  }
 }
